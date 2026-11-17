@@ -1,0 +1,16 @@
+{
+    "name": "Pawnshop.Data",
+    "rootNamespace": "Pawnshop.Data",
+    "references": [
+        "Pawnshop.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

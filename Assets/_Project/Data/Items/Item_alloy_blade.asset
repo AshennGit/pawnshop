@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1c32ff014f905be498bbd49fd04c95a5, type: 3}
+  m_Name: Item_alloy_blade
+  m_EditorClassIdentifier: 
+  id: alloy_blade
+  displayName: "\u5408\u91D1\u6218\u5200"
+  description: 
+  icon: {fileID: 21300000, guid: cb84484ca9582264b81ebf34ab753872, type: 3}
+  category: 1
+  basePrice: 220
+  volatility: 0.1
+  fakeChance: 0.05
+  rarity: 2

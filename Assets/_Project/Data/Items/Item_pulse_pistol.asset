@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1c32ff014f905be498bbd49fd04c95a5, type: 3}
+  m_Name: Item_pulse_pistol
+  m_EditorClassIdentifier: 
+  id: pulse_pistol
+  displayName: "\u65E7\u5F0F\u8109\u51B2\u624B\u67AA"
+  description: 
+  icon: {fileID: 21300000, guid: 234e7cc88bbd3864782ebdb34b3a40b8, type: 3}
+  category: 1
+  basePrice: 300
+  volatility: 0.15
+  fakeChance: 0.1
+  rarity: 2

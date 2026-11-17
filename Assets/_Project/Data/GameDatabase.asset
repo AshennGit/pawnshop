@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b6846f69d1cfea64f8c60f8f7d41055c, type: 3}
+  m_Name: GameDatabase
+  m_EditorClassIdentifier: 
+  rules:
+    StartingMoney: 1000
+    DailyRent: 100
+    TotalDays: 7
+    TargetMoney: 2000
+    MaxMissedRentDays: 2
+    CustomersPerDay: 12
+    InventoryCapacity: 20
+    WholesalePriceFactor: 0.7
+    MinutesPerDay: 480
+    ServeBaseMinutes: 10
+    HaggleRoundMinutes: 10
+    AppraiseMinutes: 30
+  items:
+  - {fileID: 11400000, guid: 59a16806b581ad146abe47758b339b5f, type: 2}
+  - {fileID: 11400000, guid: 39a7a83e5224c7c4ea3657ae7b825b53, type: 2}
+  - {fileID: 11400000, guid: aaf52656cec57524eb7037eea3cb7393, type: 2}
+  - {fileID: 11400000, guid: ecfcc1b62e42aeb4491c4afca8b12665, type: 2}
+  - {fileID: 11400000, guid: 5fa160b12c38dfc47ba7f032ad7b320d, type: 2}
+  - {fileID: 11400000, guid: b6b465db4ecf02142ac280088746cfc7, type: 2}
+  - {fileID: 11400000, guid: d373c2d2dba15e340be7221b80d5e23e, type: 2}
+  - {fileID: 11400000, guid: 203ce0419dd145c4290b18bbc5bd14e9, type: 2}
+  - {fileID: 11400000, guid: 947e0e8f307b1014082d55ad4702bfc0, type: 2}
+  - {fileID: 11400000, guid: c8f2cb893d02096418a75201672bd335, type: 2}
+  - {fileID: 11400000, guid: 6942d6de012dec942a97eeb94a9d0107, type: 2}
+  - {fileID: 11400000, guid: 9192bff0a4418344e86851cfe6af1983, type: 2}
+  archetypes:
+  - {fileID: 11400000, guid: 2e37221ad9e4ffe4183bb967dcaa44af, type: 2}
+  - {fileID: 11400000, guid: 93ccdbecf95c12f48a58f969e52310e7, type: 2}
+  - {fileID: 11400000, guid: 5a34f13e49994794b89904259386daea, type: 2}
+  - {fileID: 11400000, guid: 11a32869f33e6c04fbc099f746a8a239, type: 2}
+  - {fileID: 11400000, guid: 4d54fe99259336348ab8dcc1f079b313, type: 2}

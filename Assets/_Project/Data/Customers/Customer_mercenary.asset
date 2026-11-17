@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 11aec9f94c0e3274b80a89a2772d9b7d, type: 3}
+  m_Name: Customer_mercenary
+  m_EditorClassIdentifier: 
+  id: mercenary
+  displayName: "\u4F63\u5175"
+  portrait: {fileID: 0}
+  spawnWeight: 1.2
+  buyChance: 0.7
+  preferredCategories: 0100000003000000
+  budgetMin: 200
+  budgetMax: 900
+  greedMin: 0.3
+  greedMax: 0.6
+  patienceMin: 0.6
+  patienceMax: 1
+  expertise: 0.5

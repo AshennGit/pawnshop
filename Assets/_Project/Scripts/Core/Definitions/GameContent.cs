@@ -1,0 +1,75 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Pawnshop.Core
+{
+    /// <summary>一局游戏用到的全部配置数据。由 Data 层（ScriptableObject）构建，Core 层只读。</summary>
+    public sealed class GameContent
+    {
+        private readonly Dictionary<string, ItemDefinition> _itemById = new Dictionary<string, ItemDefinition>();
+
+        public GameRules Rules { get; }
+        public IReadOnlyList<ItemDefinition> Items { get; }
+        public IReadOnlyList<CustomerArchetype> Archetypes { get; }
+
+        public GameContent(GameRules rules, IEnumerable<ItemDefinition> items, IEnumerable<CustomerArchetype> archetypes)
+        {
+            Rules = rules ?? throw new ArgumentNullException(nameof(rules));
+            Items = (items ?? Enumerable.Empty<ItemDefinition>()).ToList();
+            Archetypes = (archetypes ?? Enumerable.Empty<CustomerArchetype>()).ToList();
+
+            foreach (var item in Items)
+            {
+                if (item?.Id != null && !_itemById.ContainsKey(item.Id)) _itemById.Add(item.Id, item);
+            }
+        }
+
+        public ItemDefinition FindItem(string id) =>
+            id != null && _itemById.TryGetValue(id, out var item) ? item : null;
+
+        /// <summary>检查配置错误，返回空列表表示通过。编辑器校验工具和 GameSession 构造时都会调用。</summary>
+        public List<string> Validate()
+        {
+            var errors = new List<string>();
+
+            if (Rules.TotalDays <= 0) errors.Add("规则：总天数必须大于 0");
+            if (Rules.CustomersPerDay < 0) errors.Add("规则：每日顾客数不能为负");
+            if (Rules.InventoryCapacity <= 0) errors.Add("规则：仓库容量必须大于 0");
+            if (Rules.MinutesPerDay <= 0) errors.Add("规则：每日营业时间必须大于 0");
+            if (Rules.MaxMissedRentDays <= 0) errors.Add("规则：最大欠租天数必须大于 0");
+
+            if (Items.Count == 0) errors.Add("没有任何商品");
+            if (Archetypes.Count == 0) errors.Add("没有任何顾客模板");
+
+            var seenIds = new HashSet<string>();
+            foreach (var item in Items)
+            {
+                if (item == null) { errors.Add("商品列表中有空引用"); continue; }
+                string label = $"商品 [{item.Id}] {item.DisplayName}";
+                if (string.IsNullOrWhiteSpace(item.Id)) errors.Add($"{label}：Id 为空");
+                else if (!seenIds.Add(item.Id)) errors.Add($"{label}：Id 重复");
+                if (item.BasePrice <= 0) errors.Add($"{label}：基础价必须大于 0");
+                if (item.Volatility < 0f) errors.Add($"{label}：波动率不能为负");
+                if (item.FakeChance < 0f || item.FakeChance > 1f) errors.Add($"{label}：赝品概率应在 0~1");
+                if (item.Rarity < 1) errors.Add($"{label}：稀有度至少为 1");
+            }
+
+            foreach (var a in Archetypes)
+            {
+                if (a == null) { errors.Add("顾客模板列表中有空引用"); continue; }
+                string label = $"顾客 [{a.Id}] {a.DisplayName}";
+                if (a.BudgetMin > a.BudgetMax) errors.Add($"{label}：预算下限大于上限");
+                if (a.GreedMin > a.GreedMax) errors.Add($"{label}：贪婪度下限大于上限");
+                if (a.PatienceMin > a.PatienceMax) errors.Add($"{label}：耐心下限大于上限");
+                if (a.PatienceMin <= 0f) errors.Add($"{label}：耐心必须大于 0");
+                if (a.PreferredCategories == null || a.PreferredCategories.Count == 0)
+                    errors.Add($"{label}：没有偏好类别");
+                else if (!a.PreferredCategories.Any(c => Items.Any(i => i != null && i.Category == c)))
+                    errors.Add($"{label}：偏好类别下没有任何商品");
+            }
+
+            return errors;
+        }
+    }
+}

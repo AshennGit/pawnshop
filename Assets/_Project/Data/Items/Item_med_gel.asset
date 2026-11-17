@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1c32ff014f905be498bbd49fd04c95a5, type: 3}
+  m_Name: Item_med_gel
+  m_EditorClassIdentifier: 
+  id: med_gel
+  displayName: "\u6025\u6551\u51DD\u80F6"
+  description: 
+  icon: {fileID: 21300000, guid: c51cc7da6f086c04dbbe8cf882f3f5a5, type: 3}
+  category: 3
+  basePrice: 90
+  volatility: 0.1
+  fakeChance: 0.05
+  rarity: 1
