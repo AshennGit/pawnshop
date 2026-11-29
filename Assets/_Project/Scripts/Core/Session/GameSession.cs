@@ -16,6 +16,10 @@ namespace Pawnshop.Core
         private readonly CustomerGenerator _customerGenerator;
         private readonly Queue<Customer> _customerQueue = new Queue<Customer>();
         private readonly List<DayReport> _history = new List<DayReport>();
+        private readonly List<string> _firedIncidents = new List<string>();
+
+        /// <summary>今天的事件额外带来的顾客数，开门时加进队列。</summary>
+        private int _bonusCustomers;
 
         public GameSession(GameContent content, int seed)
         {
@@ -66,7 +70,7 @@ namespace Pawnshop.Core
         public static bool IsSoldWholesale(ItemDefinition item) => item != null && !item.IsTreasure;
 
         public bool CanBuyWholesale(ItemDefinition item) =>
-            Phase == DayPhase.Morning && IsSoldWholesale(item) && !Inventory.IsFull
+            Phase == DayPhase.Morning && ActiveIncident == null && IsSoldWholesale(item) && !Inventory.IsFull
             && Market.GetWholesalePrice(item) <= Money;
 
         public bool BuyWholesale(ItemDefinition item)
@@ -81,13 +85,18 @@ namespace Pawnshop.Core
             return true;
         }
 
+        /// <summary>早上有事件没处理完时不能开门。</summary>
+        public bool CanOpenShop => Phase == DayPhase.Morning && ActiveIncident == null;
+
         public void OpenShop()
         {
-            if (Phase != DayPhase.Morning) return;
+            if (!CanOpenShop) return;
 
             SetMinutes(Rules.MinutesPerDay);
             _customerQueue.Clear();
-            for (int i = 0; i < Rules.CustomersPerDay; i++)
+            int count = Rules.CustomersPerDay + _bonusCustomers;
+            _bonusCustomers = 0;
+            for (int i = 0; i < count; i++)
             {
                 _customerQueue.Enqueue(_customerGenerator.Generate(_rng));
             }
@@ -341,14 +350,186 @@ namespace Pawnshop.Core
 
             BeginNewDay();
             SetPhase(DayPhase.Morning);
+            TryStartIncident(); // 拘留期间不触发事件
         }
 
         private void BeginNewDay()
         {
             Day++;
             Market.AdvanceDay(_rng);
-            // TODO: 在这里触发每日随机事件（行情冲击、特殊顾客等），由事件节点编辑器配置
+            _bonusCustomers = 0;
             Today = new DayReport(Day, Money);
+        }
+
+        // ================= 每日随机事件 =================
+
+        /// <summary>防止配置错误（比如对话节点互相连成环）导致事件永远结束不了。</summary>
+        private const int MaxAutoSteps = 256;
+        private const int MaxDialogueSteps = 64;
+
+        /// <summary>早上正在进行的事件；处理完之前不能进货和开门。</summary>
+        public IncidentRun ActiveIncident { get; private set; }
+
+        /// <summary>本局已经出现过的事件 Id（「一局一次」的事件靠它判断）。</summary>
+        public IReadOnlyList<string> FiredIncidents => _firedIncidents;
+
+        private bool CanFire(IncidentDefinition def) =>
+            def != null && def.IsAvailableOn(Day) && def.StartNode != null && !(def.OncePerRun && _firedIncidents.Contains(def.Id));
+
+        /// <summary>每天早上按概率触发一个事件：先筛出当天可用的事件，没有可用的就不抽随机数。</summary>
+        private void TryStartIncident()
+        {
+            if (Content.Incidents.Count == 0 || Rules.IncidentChancePerDay <= 0f) return;
+
+            var candidates = new List<IncidentDefinition>();
+            foreach (var def in Content.Incidents)
+                if (CanFire(def)) candidates.Add(def);
+            if (candidates.Count == 0) return;
+
+            if (!_rng.Chance(Rules.IncidentChancePerDay)) return;
+            StartIncident(_rng.PickWeighted(candidates, d => d.Weight));
+        }
+
+        /// <summary>立即开始一个事件（只能在早上、没有别的事件时）。也供调试面板和测试直接触发。</summary>
+        public bool StartIncident(IncidentDefinition def)
+        {
+            if (def == null || Phase != DayPhase.Morning || ActiveIncident != null) return false;
+            var start = def.StartNode;
+            if (start == null) return false;
+
+            if (!_firedIncidents.Contains(def.Id)) _firedIncidents.Add(def.Id);
+            Today.IncidentTitle = def.Title;
+
+            var run = new IncidentRun(def);
+            ActiveIncident = run;
+            Events.Publish(new IncidentStartedEvent(run));
+            RunIncident(run, start);
+            return true;
+        }
+
+        /// <summary>在当前对话节点选第 index 个选项。</summary>
+        public bool ChooseIncidentOption(int index)
+        {
+            var run = ActiveIncident;
+            if (run == null || run.IsFinished || index < 0 || index >= run.Choices.Count) return false;
+
+            run.ClearOutcomes();
+            // 没有输出口的对话节点只有「继续」，连线为空 = 事件结束
+            RunIncident(run, run.Definition.FindNode(run.Current.Output(index)?.Target));
+            return true;
+        }
+
+        /// <summary>从 node 开始自动执行，直到停在对话节点（等玩家）或者走完。</summary>
+        private void RunIncident(IncidentRun run, IncidentNode node)
+        {
+            var def = run.Definition;
+            for (int guard = 0; node != null && guard < MaxAutoSteps; guard++)
+            {
+                switch (node.Type)
+                {
+                    case IncidentNodeType.Dialogue:
+                        if (run.DialogueSteps >= MaxDialogueSteps) { node = null; break; }
+                        run.StopAt(node);
+                        Events.Publish(new IncidentUpdatedEvent(run));
+                        return;
+                    case IncidentNodeType.Start:
+                        node = def.FindNode(node.Output(0)?.Target);
+                        break;
+                    case IncidentNodeType.Condition:
+                        node = def.FindNode(node.Output(EvaluateCondition(node) ? 0 : 1)?.Target);
+                        break;
+                    case IncidentNodeType.Effect:
+                        ApplyEffect(run, node);
+                        node = def.FindNode(node.Output(0)?.Target);
+                        break;
+                    default:
+                        node = null;
+                        break;
+                }
+            }
+
+            run.Finish();
+            ActiveIncident = null;
+            Events.Publish(new IncidentEndedEvent(run));
+        }
+
+        private bool EvaluateCondition(IncidentNode node)
+        {
+            switch (node.Condition)
+            {
+                case IncidentCondition.MoneyAtLeast: return Money >= node.Value;
+                case IncidentCondition.DayAtLeast: return Day >= node.Value;
+                case IncidentCondition.InventoryAtLeast: return Inventory.Count >= node.Value;
+                case IncidentCondition.HasCategory:
+                    foreach (var i in Inventory.Items)
+                        if (i.Definition.Category == node.Category) return true;
+                    return false;
+                case IncidentCondition.HasTreasure:
+                    foreach (var i in Inventory.Items)
+                        if (i.IsTreasure) return true;
+                    return false;
+                case IncidentCondition.Chance:
+                    return _rng.Chance(MathUtil.Clamp01(node.Value));
+                default:
+                    return false;
+            }
+        }
+
+        private void ApplyEffect(IncidentRun run, IncidentNode node)
+        {
+            switch (node.Effect)
+            {
+                case IncidentEffect.Money:
+                {
+                    int delta = node.Amount < 0 ? Math.Max(node.Amount, -Money) : node.Amount;
+                    ChangeMoney(delta);
+                    Today.IncidentMoney += delta;
+                    run.AddOutcome(new IncidentOutcome(IncidentEffect.Money, amount: delta));
+                    break;
+                }
+                case IncidentEffect.MarketShock:
+                    Market.ApplyShock(node.Category, node.Value);
+                    run.AddOutcome(new IncidentOutcome(IncidentEffect.MarketShock, category: node.Category, value: node.Value));
+                    Events.Publish(new MarketChangedEvent());
+                    break;
+                case IncidentEffect.GiveItem:
+                {
+                    var def = Content.FindItem(node.ItemId);
+                    if (def == null || Inventory.IsFull)
+                    {
+                        run.AddOutcome(new IncidentOutcome(IncidentEffect.GiveItem, failed: true));
+                        break;
+                    }
+                    var item = _itemFactory.CreateGift(def, _rng, node.Appraised, Math.Max(0, node.Amount));
+                    Inventory.Add(item);
+                    run.AddOutcome(new IncidentOutcome(IncidentEffect.GiveItem, item: item));
+                    Events.Publish(new InventoryChangedEvent(Inventory.Count));
+                    break;
+                }
+                case IncidentEffect.LoseItem:
+                {
+                    var matches = new List<ItemInstance>();
+                    foreach (var i in Inventory.Items)
+                        if (i.Definition.Category == node.Category) matches.Add(i);
+                    if (matches.Count == 0)
+                    {
+                        run.AddOutcome(new IncidentOutcome(IncidentEffect.LoseItem, category: node.Category, failed: true));
+                        break;
+                    }
+                    var lost = _rng.Pick(matches);
+                    Inventory.Remove(lost);
+                    run.AddOutcome(new IncidentOutcome(IncidentEffect.LoseItem, category: node.Category, item: lost));
+                    Events.Publish(new InventoryChangedEvent(Inventory.Count));
+                    break;
+                }
+                case IncidentEffect.ExtraCustomers:
+                {
+                    int extra = Math.Max(0, node.Amount);
+                    _bonusCustomers += extra;
+                    run.AddOutcome(new IncidentOutcome(IncidentEffect.ExtraCustomers, amount: extra));
+                    break;
+                }
+            }
         }
 
         private void EndGame(GameResult result)
@@ -381,6 +562,7 @@ namespace Pawnshop.Core
                 NextItemId = _itemFactory.NextId,
                 NextCustomerId = _customerGenerator.NextId,
             };
+            s.FiredIncidents.AddRange(_firedIncidents);
             foreach (var item in Inventory.Items) s.Inventory.Add(_itemFactory.ToSnapshot(item));
             s.Market.AddRange(Market.CreateSnapshot());
             foreach (var r in _history) s.History.Add(ToSnapshot(r));
@@ -409,6 +591,8 @@ namespace Pawnshop.Core
             session._itemFactory.NextId = s.NextItemId;
             session._customerGenerator.NextId = s.NextCustomerId;
             session.Market.Restore(s.Market);
+            foreach (var id in s.FiredIncidents ?? new List<string>())
+                if (!string.IsNullOrEmpty(id) && !session._firedIncidents.Contains(id)) session._firedIncidents.Add(id);
 
             foreach (var item in s.Inventory ?? new List<ItemSnapshot>())
             {
@@ -432,6 +616,7 @@ namespace Pawnshop.Core
                 GrossProfit = r.GrossProfit, RentPaid = r.RentPaid, RentMissed = r.RentMissed, Deals = r.Deals,
                 CustomersServed = r.CustomersServed, CustomersMissed = r.CustomersMissed, Jailed = r.Jailed,
                 HasExposed = r.ExposedItem != null,
+                IncidentTitle = r.IncidentTitle ?? "", IncidentMoney = r.IncidentMoney,
             };
             if (r.ExposedItem != null)
             {
@@ -448,6 +633,8 @@ namespace Pawnshop.Core
                 EndMoney = s.EndMoney, Revenue = s.Revenue, Spent = s.Spent, GrossProfit = s.GrossProfit,
                 RentPaid = s.RentPaid, RentMissed = s.RentMissed, Deals = s.Deals,
                 CustomersServed = s.CustomersServed, CustomersMissed = s.CustomersMissed, Jailed = s.Jailed,
+                // JsonUtility 把 null 字符串存成空串，读回来统一当作「没有事件」
+                IncidentTitle = string.IsNullOrEmpty(s.IncidentTitle) ? null : s.IncidentTitle, IncidentMoney = s.IncidentMoney,
             };
             if (s.HasExposed && s.ExposedItem != null)
             {

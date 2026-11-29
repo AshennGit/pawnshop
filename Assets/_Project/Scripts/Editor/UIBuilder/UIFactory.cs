@@ -1,3 +1,4 @@
+using System.Linq;
 using Pawnshop.Runtime.UI;
 using TMPro;
 using UnityEditor;
@@ -21,18 +22,90 @@ namespace Pawnshop.Editor.UIBuilder
         /// <summary>按钮阴影偏移 = 按下时的下沉距离。</summary>
         public const float ButtonSink = 4f;
 
+        /// <summary>按名字取音频（不带扩展名，wav / ogg / mp3 都行）；找不到时警告并返回 null。</summary>
         public static AudioClip LoadClip(string name)
         {
-            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioFolder + name + ".wav");
-            if (clip == null) Debug.LogWarning($"找不到音效 {name}.wav，先运行 Tools/sfx_gen/gen_sfx.py");
-            return clip;
+            foreach (var ext in new[] { ".wav", ".ogg", ".mp3" })
+            {
+                var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioFolder + name + ext);
+                if (clip != null) return clip;
+            }
+            Debug.LogWarning($"找不到音频 {AudioFolder}{name}（.wav / .ogg / .mp3）");
+            return null;
         }
+
+        /// <summary>取一组变体，跳过找不到的。</summary>
+        public static AudioClip[] LoadClips(params string[] names) =>
+            names.Select(LoadClip).Where(c => c != null).ToArray();
 
         public static Sprite LoadSprite(string name)
         {
             var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(UIArtFolder + name + ".png");
             if (sprite == null) Debug.LogWarning($"找不到 UI 素材 {name}.png，先运行 Tools/ui_gen/gen_ui.py");
             return sprite;
+        }
+
+        private const string MaterialFolder = "Assets/_Project/Art/Materials";
+
+        /// <summary>
+        /// 取（没有就创建）一个用指定 Shader 的材质资源。材质存成资源并被 Prefab 引用，打包时 Shader 才会被带进去
+        /// （运行时 Shader.Find 找不到没被引用的 Shader）。
+        /// </summary>
+        public static Material LoadMaterial(string name, string shaderName)
+        {
+            string path = $"{MaterialFolder}/{name}.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material != null) return material;
+
+            var shader = Shader.Find(shaderName);
+            if (shader == null)
+            {
+                Debug.LogWarning($"找不到 Shader {shaderName}，{name} 用默认 UI 材质");
+                return null;
+            }
+            Pawnshop.Editor.Tools.SampleDataGenerator.EnsureFolder(MaterialFolder);
+            material = new Material(shader) { name = name };
+            AssetDatabase.CreateAsset(material, path);
+            return material;
+        }
+
+        public static Material ItemIconMaterial => LoadMaterial("UI_ItemIcon", "Pawnshop/UI/ItemIcon");
+        public static Material HologramMaterial => LoadMaterial("UI_Hologram", "Pawnshop/UI/Hologram");
+
+        /// <summary>给物品图标挂上共用的特效材质和参数组件（流光、扫描显现）。</summary>
+        public static ItemIconEffect AddItemIconEffect(Image icon)
+        {
+            icon.material = ItemIconMaterial;
+            icon.gameObject.AddComponent<UIEffectCoords>();
+            return icon.gameObject.AddComponent<ItemIconEffect>();
+        }
+
+        /// <summary>
+        /// 按字体的实际行高（上沿线 − 下沿线）检查所有单行文字：LayoutElement 给的高度放不下一行时自动补够。
+        /// 原因：TMP 的「省略号 / 截断」溢出模式在第一行就放不下时会把整段文字隐藏，而不是只截掉一部分；
+        /// 思源黑体一行约占 1.45 倍字号，22 号字至少要 32 像素高。
+        /// 字会不会被隐藏还取决于 TMP 缓存的文本框尺寸是否已经更新，所以「以前能显示」不代表高度够。
+        /// </summary>
+        public static int FitTextHeights(GameObject root)
+        {
+            int fixedCount = 0;
+            foreach (var t in root.GetComponentsInChildren<TMP_Text>(true))
+            {
+                if (t.enableAutoSizing || t.font == null) continue;
+                if (t.overflowMode != TextOverflowModes.Ellipsis && t.overflowMode != TextOverflowModes.Truncate) continue;
+                var le = t.GetComponent<LayoutElement>();
+                if (le == null || le.preferredHeight <= 0) continue;
+
+                var face = t.font.faceInfo;
+                float lineHeight = t.fontSize / face.pointSize * face.scale * (face.ascentLine - face.descentLine);
+                float needed = Mathf.Ceil(lineHeight + t.margin.y + t.margin.w);
+                if (le.preferredHeight >= needed) continue;
+
+                le.preferredHeight = needed;
+                if (le.minHeight < needed) le.minHeight = needed; // 父布局空间不够时也不要压扁到放不下一行
+                fixedCount++;
+            }
+            return fixedCount;
         }
 
         public static RectOffset Pad(int left, int right, int top, int bottom) => new RectOffset(left, right, top, bottom);
@@ -244,6 +317,33 @@ namespace Pawnshop.Editor.UIBuilder
             scroll.viewport = viewport;
             scroll.content = content;
             return root;
+        }
+
+        /// <summary>
+        /// 虚拟列表用的滚动区域：content 上不加任何 LayoutGroup / ContentSizeFitter，行的位置和内容高度由 VirtualList 计算。
+        /// </summary>
+        public static ScrollRect VirtualScrollList(Transform parent, string name, out RectTransform content)
+        {
+            var root = Rect(name, parent);
+            root.AddImage(null, Color.clear, raycast: true);
+
+            var viewport = Rect("Viewport", root).Stretch();
+            viewport.gameObject.AddComponent<RectMask2D>();
+
+            content = Rect("Content", viewport);
+            content.anchorMin = new Vector2(0, 1);
+            content.anchorMax = new Vector2(1, 1);
+            content.pivot = new Vector2(0.5f, 1);
+            content.anchoredPosition = Vector2.zero;
+            content.sizeDelta = Vector2.zero;
+
+            var scroll = root.gameObject.AddComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 40f;
+            scroll.viewport = viewport;
+            scroll.content = content;
+            return scroll;
         }
 
         // ---------------- 序列化引用 ----------------

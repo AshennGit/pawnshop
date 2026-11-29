@@ -13,6 +13,7 @@ namespace Pawnshop.Runtime.UI
     {
         private readonly MainMenuView _view;
         private readonly GameBootstrap _bootstrap;
+        private MusicPlayer _music; // 晚一点再找：和 GameUIRoot 挂在同一物体上，Awake 先后顺序不确定
 
         public MainMenuPresenter(MainMenuView view, GameBootstrap bootstrap)
         {
@@ -23,6 +24,10 @@ namespace Pawnshop.Runtime.UI
             _view.LoadButton.onClick.AddListener(OpenLoadPanel);
             _view.QuitButton.onClick.AddListener(Quit);
             _view.BackButton.onClick.AddListener(CloseLoadPanel);
+            if (_view.MusicButton != null) _view.MusicButton.onClick.AddListener(ToggleMusicPanel);
+            if (_view.MusicCloseArea != null) _view.MusicCloseArea.onClick.AddListener(CloseMusicPanel);
+            if (_view.NextTrackButton != null) _view.NextTrackButton.onClick.AddListener(NextMusic);
+            if (_view.VolumeSlider != null) _view.VolumeSlider.onValueChanged.AddListener(OnVolumeChanged);
         }
 
         public void Dispose()
@@ -31,6 +36,11 @@ namespace Pawnshop.Runtime.UI
             _view.LoadButton.onClick.RemoveListener(OpenLoadPanel);
             _view.QuitButton.onClick.RemoveListener(Quit);
             _view.BackButton.onClick.RemoveListener(CloseLoadPanel);
+            if (_view.MusicButton != null) _view.MusicButton.onClick.RemoveListener(ToggleMusicPanel);
+            if (_view.MusicCloseArea != null) _view.MusicCloseArea.onClick.RemoveListener(CloseMusicPanel);
+            if (_view.NextTrackButton != null) _view.NextTrackButton.onClick.RemoveListener(NextMusic);
+            if (_view.VolumeSlider != null) _view.VolumeSlider.onValueChanged.RemoveListener(OnVolumeChanged);
+            if (_music != null) _music.TrackChanged -= OnTrackChanged;
         }
 
         /// <summary>每次回到主菜单时调用：回到第一层菜单并刷新存档数量。</summary>
@@ -39,6 +49,45 @@ namespace Pawnshop.Runtime.UI
             _view.ShowLoadPanel(false);
             _view.SetMessage(message ?? "每天打烊后自动存档", color ?? UIColors.Dim);
             _view.SetLoadButton(SafeList().Count);
+            _view.ShowMusicPanel(false);
+            RefreshMusic();
+        }
+
+        // ---------------- 背景音乐 ----------------
+
+        private void ToggleMusicPanel()
+        {
+            bool open = !_view.MusicPanelOpen;
+            if (open) RefreshMusic(); // 打开前同步一次曲名和音量
+            _view.ShowMusicPanel(open);
+        }
+
+        private void CloseMusicPanel() => _view.ShowMusicPanel(false);
+
+        private void NextMusic()
+        {
+            if (_music != null) _music.Next();
+        }
+
+        private void OnVolumeChanged(float value)
+        {
+            if (_music != null) _music.Volume = value;
+            _view.SetVolumeText(value);
+        }
+
+        private void OnTrackChanged(int _) => RefreshMusic();
+
+        private void RefreshMusic()
+        {
+            if (_music == null && MusicPlayer.Instance != null)
+            {
+                _music = MusicPlayer.Instance;
+                _music.TrackChanged += OnTrackChanged;
+            }
+            // 没有音乐时隐藏音乐入口；只有一首时「下一首」不可用
+            bool hasMusic = _music != null && _music.TrackCount > 0;
+            _view.SetMusic(hasMusic ? _music.CurrentTitle : null, hasMusic && _music.TrackCount > 1);
+            if (hasMusic) _view.SetVolume(_music.Volume);
         }
 
         // ---------------- 主菜单 ----------------

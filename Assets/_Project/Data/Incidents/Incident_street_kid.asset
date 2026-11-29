@@ -1,0 +1,182 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 514ec0a30e9e9ba4a9e0c7e7984f10a9, type: 3}
+  m_Name: Incident_street_kid
+  m_EditorClassIdentifier: 
+  id: street_kid
+  title: "\u95E8\u53E3\u7684\u5B69\u5B50"
+  weight: 0.6
+  minDay: 2
+  maxDay: 0
+  oncePerRun: 0
+  nodes:
+  - Id: start
+    Type: 0
+    Speaker: 
+    Text: 
+    Condition: 0
+    Effect: 0
+    Category: 0
+    Value: 0
+    Amount: 0
+    ItemId: 
+    Appraised: 0
+    Outputs:
+    - Label: 
+      Target: ask
+  - Id: ask
+    Type: 1
+    Speaker: "\u6D41\u6D6A\u513F"
+    Text: "\u8001\u677F\uFF0C\u80FD\u7ED9\u70B9\u5403\u7684\u5417\uFF1F\u6211\u4E24\u5929\u6CA1\u5403\u4E1C\u897F\u4E86\u3002"
+    Condition: 0
+    Effect: 0
+    Category: 0
+    Value: 0
+    Amount: 0
+    ItemId: 
+    Appraised: 0
+    Outputs:
+    - Label: "\u7ED9\u4E00\u4EFD\u8865\u7ED9"
+      Target: has_food
+    - Label: "\u7ED9 20 \u5757\u94B1"
+      Target: coins
+    - Label: "\u8D76\u8D70"
+      Target: end
+  - Id: has_food
+    Type: 2
+    Speaker: 
+    Text: 
+    Condition: 2
+    Effect: 0
+    Category: 0
+    Value: 0
+    Amount: 0
+    ItemId: 
+    Appraised: 0
+    Outputs:
+    - Label: "\u662F"
+      Target: give_food
+    - Label: "\u5426"
+      Target: no_food
+  - Id: give_food
+    Type: 3
+    Speaker: 
+    Text: 
+    Condition: 0
+    Effect: 3
+    Category: 0
+    Value: 0
+    Amount: 0
+    ItemId: 
+    Appraised: 0
+    Outputs:
+    - Label: 
+      Target: grateful
+  - Id: grateful
+    Type: 1
+    Speaker: "\u6D41\u6D6A\u513F"
+    Text: "\u8C22\u8C22\u8001\u677F\uFF01\u6211\u4F1A\u8BA9\u5927\u5BB6\u90FD\u6765\u4F60\u8FD9\u513F\u4E70\u4E1C\u897F\u3002"
+    Condition: 0
+    Effect: 0
+    Category: 0
+    Value: 0
+    Amount: 0
+    ItemId: 
+    Appraised: 0
+    Outputs:
+    - Label: "\u53BB\u5427"
+      Target: extra
+  - Id: extra
+    Type: 3
+    Speaker: 
+    Text: 
+    Condition: 0
+    Effect: 4
+    Category: 0
+    Value: 0
+    Amount: 2
+    ItemId: 
+    Appraised: 0
+    Outputs:
+    - Label: 
+      Target: end
+  - Id: no_food
+    Type: 1
+    Speaker: 
+    Text: "\u4ED3\u5E93\u91CC\u4E00\u70B9\u8865\u7ED9\u90FD\u6CA1\u6709\u4E86\uFF0C\u4F60\u53EA\u597D\u6478\u4E86\u6478\u5B69\u5B50\u7684\u5934\u3002"
+    Condition: 0
+    Effect: 0
+    Category: 0
+    Value: 0
+    Amount: 0
+    ItemId: 
+    Appraised: 0
+    Outputs: []
+  - Id: coins
+    Type: 3
+    Speaker: 
+    Text: 
+    Condition: 0
+    Effect: 0
+    Category: 0
+    Value: 0
+    Amount: -20
+    ItemId: 
+    Appraised: 0
+    Outputs:
+    - Label: 
+      Target: coins_talk
+  - Id: coins_talk
+    Type: 1
+    Speaker: "\u6D41\u6D6A\u513F"
+    Text: "\u8C22\u8C22\u8001\u677F\uFF01"
+    Condition: 0
+    Effect: 0
+    Category: 0
+    Value: 0
+    Amount: 0
+    ItemId: 
+    Appraised: 0
+    Outputs: []
+  - Id: end
+    Type: 4
+    Speaker: 
+    Text: 
+    Condition: 0
+    Effect: 0
+    Category: 0
+    Value: 0
+    Amount: 0
+    ItemId: 
+    Appraised: 0
+    Outputs: []
+  layout:
+  - NodeId: start
+    Position: {x: 0, y: 0}
+  - NodeId: ask
+    Position: {x: 340, y: 0}
+  - NodeId: has_food
+    Position: {x: 680, y: 0}
+  - NodeId: give_food
+    Position: {x: 1020, y: 0}
+  - NodeId: grateful
+    Position: {x: 1360, y: 0}
+  - NodeId: extra
+    Position: {x: 1700, y: 0}
+  - NodeId: no_food
+    Position: {x: 1020, y: 240}
+  - NodeId: coins
+    Position: {x: 680, y: 240}
+  - NodeId: coins_talk
+    Position: {x: 1020, y: 480}
+  - NodeId: end
+    Position: {x: 2040, y: 0}

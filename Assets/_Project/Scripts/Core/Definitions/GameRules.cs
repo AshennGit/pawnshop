@@ -29,6 +29,11 @@ namespace Pawnshop.Core
         public int HaggleRoundMinutes = 10;
         public int AppraiseMinutes = 30;
 
+        // ---- 每日事件 ----
+
+        /// <summary>每天早上触发一个随机事件的概率（第一天和拘留期间不触发）。</summary>
+        public float IncidentChancePerDay = 0.5f;
+
         // ---- 珍品与阶级 ----
 
         /// <summary>赝品珍品卖给能识破的阶级时败露，被拘留的天数（当天立即打烊，之后这些天都在拘留所里，房租照交）。</summary>

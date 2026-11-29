@@ -93,6 +93,30 @@ namespace Pawnshop.Core
         public DayEndedEvent(DayReport report) { Report = report; }
     }
 
+    /// <summary>行情被事件冲击（不是每天的正常波动），进货界面需要刷新价格。</summary>
+    public readonly struct MarketChangedEvent { }
+
+    /// <summary>早上触发了一个事件，界面弹出事件窗口。</summary>
+    public readonly struct IncidentStartedEvent
+    {
+        public readonly IncidentRun Run;
+        public IncidentStartedEvent(IncidentRun run) { Run = run; }
+    }
+
+    /// <summary>事件停在了一个新的对话节点（Run.Outcomes 是这一步产生的效果）。</summary>
+    public readonly struct IncidentUpdatedEvent
+    {
+        public readonly IncidentRun Run;
+        public IncidentUpdatedEvent(IncidentRun run) { Run = run; }
+    }
+
+    /// <summary>事件结束（Run.Outcomes 是最后一步产生的效果）。</summary>
+    public readonly struct IncidentEndedEvent
+    {
+        public readonly IncidentRun Run;
+        public IncidentEndedEvent(IncidentRun run) { Run = run; }
+    }
+
     public readonly struct GameOverEvent
     {
         public readonly GameResult Result;

@@ -5,6 +5,9 @@ namespace Pawnshop.Core.Simulation
     {
         string Name { get; }
 
+        /// <summary>处理早上的事件（session.ActiveIncident 不为空时调用），应选到事件结束。</summary>
+        void PlayIncident(GameSession session);
+
         /// <summary>早上进货，结束后由模拟器调用 OpenShop。</summary>
         void PlayMorning(GameSession session);
 

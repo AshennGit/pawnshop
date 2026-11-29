@@ -1,0 +1,47 @@
+/* 事件节点编辑器的样式（由 IncidentGraphWindow 按名字查找并加载） */
+
+GridBackground {
+    --grid-background-color: #1F2326;
+    --line-color: rgba(255, 255, 255, 0.04);
+    --thick-line-color: rgba(255, 255, 255, 0.09);
+    --spacing: 24;
+}
+
+.incident-node {
+    min-width: 220px;
+}
+
+.incident-fields {
+    padding: 6px 8px 8px 8px;
+    background-color: rgba(30, 30, 30, 0.9);
+}
+
+.incident-fields .unity-base-field__label {
+    min-width: 64px;
+}
+
+.incident-multiline {
+    max-width: 320px;
+}
+
+.incident-multiline .unity-text-input {
+    min-height: 54px;
+    white-space: normal;
+}
+
+.incident-choice {
+    min-width: 120px;
+    max-width: 200px;
+}
+
+.incident-remove {
+    width: 20px;
+    padding: 0;
+    margin: 0 2px;
+}
+
+/* 试运行时当前停留的节点 */
+.incident-node.running #node-border {
+    border-color: #FFC857;
+    border-width: 3px;
+}

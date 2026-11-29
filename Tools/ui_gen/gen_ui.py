@@ -305,6 +305,21 @@ def icon_appraise():
     return c.result(), None
 
 
+def icon_music():
+    """音符（两个连在一起的八分音符 ♫）：实心符头 + 符干 + 粗符杠。"""
+    c = icon_canvas()
+    for hx, hy in ((19, 48), (45, 42)):
+        # 稍微压扁、略倾斜的符头：用多边形近似椭圆
+        head = [(hx + 9 * math.cos(t) * math.cos(-0.35) - 6.5 * math.sin(t) * math.sin(-0.35),
+                 hy + 9 * math.cos(t) * math.sin(-0.35) + 6.5 * math.sin(t) * math.cos(-0.35))
+                for t in [i * math.pi / 18 for i in range(36)]]
+        c.polygon(head, WHITE)
+    c.line([(26.5, 46), (26.5, 14)], STROKE)   # 左符干
+    c.line([(52.5, 40), (52.5, 8)], STROKE)    # 右符干
+    c.polygon([(24.5, 12), (54.5, 5), (54.5, 13), (24.5, 20)], WHITE)  # 符杠
+    return c.result(), None
+
+
 ASSETS = {
     "ui_panel_main": panel_main,
     "ui_panel_sub": panel_sub,
@@ -325,6 +340,7 @@ ASSETS = {
     "icon_money": icon_money,
     "icon_time": icon_time,
     "icon_appraise": icon_appraise,
+    "icon_music": icon_music,
     "ui_silhouette": silhouette,
 }
 

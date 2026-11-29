@@ -48,8 +48,22 @@ namespace Pawnshop.Core.Simulation
         /// <summary>最后一天只卖不买（清仓）。</summary>
         private static bool IsLastDay(GameSession session) => session.Day >= session.Rules.TotalDays;
 
+        /// <summary>事件选项：-1 = 总是选最后一个（一般是最保守的「婉拒 / 没兴趣」），其他值 = 选第几个（超出范围选最后一个）。</summary>
+        public int IncidentChoice = 0;
+
+        public void PlayIncident(GameSession session)
+        {
+            for (int guard = 0; guard < 64 && session.ActiveIncident != null; guard++)
+            {
+                int count = session.ActiveIncident.Choices.Count;
+                int pick = IncidentChoice < 0 || IncidentChoice >= count ? count - 1 : IncidentChoice;
+                session.ChooseIncidentOption(pick);
+            }
+        }
+
         public void PlayMorning(GameSession session)
         {
+            PlayIncident(session); // 事件处理完才能进货
             if (IsLastDay(session)) return;
 
             int budget = (int)((session.Money - session.Rules.DailyRent) * MorningBudgetRatio);

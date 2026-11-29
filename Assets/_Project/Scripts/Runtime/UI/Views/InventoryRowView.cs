@@ -15,6 +15,18 @@ namespace Pawnshop.Runtime.UI
         [SerializeField] private Button selectButton;
         [SerializeField] private TMP_Text selectLabel;
         [SerializeField] private TooltipTrigger tooltip;
+        [Tooltip("图标特效（珍品流光、鉴定显现）；旧版界面没有时忽略")]
+        [SerializeField] private ItemIconEffect iconEffect;
+
+        public void SetRare(bool rare)
+        {
+            if (iconEffect != null) iconEffect.SetShine(rare);
+        }
+
+        public void PlayReveal()
+        {
+            if (iconEffect != null) iconEffect.PlayReveal();
+        }
 
         /// <summary>悬停时显示的详细信息；provider 为 null 时不显示。</summary>
         public void SetTooltip(System.Func<TooltipContent> provider)

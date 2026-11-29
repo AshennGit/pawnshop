@@ -84,6 +84,16 @@ namespace Pawnshop.Core
         public ItemInstance CreateWholesale(ItemDefinition def, IRandom rng, int cost) =>
             new ItemInstance(_nextId++, def, rng.Range(0.9f, 1.1f), isFake: false, isAppraised: true, costBasis: cost);
 
+        /// <summary>事件送的东西：appraised = 来路清楚的正品（已鉴定），否则和二手货一样真伪不明。</summary>
+        public ItemInstance CreateGift(ItemDefinition def, IRandom rng, bool appraised, int cost)
+        {
+            if (appraised)
+                return new ItemInstance(_nextId++, def, rng.Range(0.9f, 1.1f), isFake: false, isAppraised: true, costBasis: cost);
+            var item = CreateSecondHand(def, rng);
+            item.CostBasis = cost;
+            return item;
+        }
+
         /// <summary>顾客拿来卖的二手货：品质浮动大，可能是赝品，需要鉴定。fakeChanceFactor 由卖家决定（黑市的货更不干净）。</summary>
         public ItemInstance CreateSecondHand(ItemDefinition def, IRandom rng, float fakeChanceFactor = 1f) =>
             new ItemInstance(_nextId++, def, rng.Range(0.6f, 1.25f), rng.Chance(MathUtil.Clamp01(def.FakeChance * fakeChanceFactor)),

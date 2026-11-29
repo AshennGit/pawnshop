@@ -81,7 +81,10 @@ namespace Pawnshop.Editor.UIBuilder
             var go = new GameObject("GameUI", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             Undo.RegisterCreatedObjectUndo(go, "创建 GameUI");
 
-            go.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var rootCanvas = go.GetComponent<Canvas>();
+            rootCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            // 特效 Shader 从 UV1 读每个图形自己的参数（见 UIEffectCoords）
+            rootCanvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1;
             var scaler = go.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
@@ -112,13 +115,21 @@ namespace Pawnshop.Editor.UIBuilder
             side.VLayout(Margin, Pad(0));
             var inventory = BuildInventory(side);
             var log = BuildLog(side);
+            var incident = BuildIncident(game); // 对局界面最上层：早上的事件弹窗
             var menu = BuildMainMenu(canvas); // 盖在对局界面之上
-            BuildTooltip(canvas); // 最后创建 = 渲染在最上层
+            var tooltip = BuildTooltip(canvas); // 最后创建 = 渲染在最上层
+
+            // 动静分离：经常变化的部分各自一个子 Canvas，它们重建网格时不会把整个界面的批次一起重算
+            SplitCanvas(hud.transform, interactive: true);       // 资金、时间每个操作都变
+            SplitCanvas(inventory.transform, interactive: true); // 进货、成交都会变
+            SplitCanvas(log.transform, interactive: true);       // 不停追加
+            SplitCanvas(incident.transform, interactive: true);
+            SplitCanvas(tooltip.transform, interactive: false);  // 跟着鼠标每帧移动
 
             var uiRoot = go.AddComponent<GameUIRoot>();
             Wire(uiRoot, ("mainMenu", menu), ("gameRoot", game.gameObject),
                 ("hud", hud), ("market", market), ("counter", counter), ("report", report),
-                ("inventory", inventory), ("log", log));
+                ("inventory", inventory), ("log", log), ("incident", incident));
 
             var so = new SerializedObject(uiRoot);
             var icons = so.FindProperty("categoryIcons");
@@ -128,9 +139,28 @@ namespace Pawnshop.Editor.UIBuilder
             so.ApplyModifiedPropertiesWithoutUndo();
 
             var sound = go.AddComponent<UISound>();
-            Wire(sound, ("hover", LoadClip("sfx_ui_hover")), ("press", LoadClip("sfx_ui_press")),
-                ("release", LoadClip("sfx_ui_release")), ("deny", LoadClip("sfx_ui_deny")),
-                ("moneyUp", LoadClip("sfx_money_up")), ("moneyDown", LoadClip("sfx_money_down")));
+            UISoundSetup.Apply(sound); // 按钮木头敲击 + 硬币撒落声（CC0 素材）
+
+            // 背景音乐：主菜单里可以切换，选择记在 PlayerPrefs
+            var musicPlayer = go.AddComponent<MusicPlayer>();
+            var musicSo = new SerializedObject(musicPlayer);
+            var tracks = musicSo.FindProperty("tracks");
+            (string title, string file)[] songs = { ("Sanctuary", "Music/bgm_sanctuary"), ("Fragile Blue", "Music/bgm_fragile_blue") };
+            tracks.arraySize = 0;
+            foreach (var (title, file) in songs)
+            {
+                var clip = LoadClip(file);
+                if (clip == null) continue;
+                tracks.arraySize++;
+                var t = tracks.GetArrayElementAtIndex(tracks.arraySize - 1);
+                t.FindPropertyRelative("title").stringValue = title;
+                t.FindPropertyRelative("clip").objectReferenceValue = clip;
+                t.FindPropertyRelative("volume").floatValue = 1f;
+            }
+            musicSo.ApplyModifiedPropertiesWithoutUndo();
+
+            int fitted = FitTextHeights(go);
+            if (fitted > 0) Debug.Log($"有 {fitted} 个文字的高度放不下一行，已按字体行高自动加高");
 
             return go;
         }
@@ -184,6 +214,93 @@ namespace Pawnshop.Editor.UIBuilder
             return view;
         }
 
+        /// <summary>
+        /// 背景音乐悬浮窗：贴在右下角音符按钮的上方，里面是当前曲名 +「下一首」+ 音量滑条。
+        /// 下面垫一层全屏透明按钮，点悬浮窗外面任何地方（包括再点一次音符按钮）都会关掉。
+        /// </summary>
+        private static (GameObject panel, Button closeArea, TMP_Text title, Button next, Slider slider, TMP_Text volume)
+            BuildMusicPanel(RectTransform root, float bottom, float right)
+        {
+            var closeRt = Rect("MusicCloseArea", root).Stretch();
+            closeRt.AddImage(null, Color.clear, raycast: true);
+            var closeArea = closeRt.gameObject.AddComponent<Button>();
+            closeArea.transition = Selectable.Transition.None;
+            closeArea.navigation = new Navigation { mode = Navigation.Mode.None };
+
+            var panel = Panel("MusicPanel", root, "ui_panel_tooltip", UIColors.Primary);
+            panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(1, 0);
+            panel.anchoredPosition = new Vector2(-right, bottom);
+            panel.sizeDelta = new Vector2(480, 236);
+            panel.GetComponent<Image>().raycastTarget = true; // 点悬浮窗本身不会穿透到下面的关闭层
+            panel.VLayout(14, Pad(26, 26, 20, 22));
+
+            Text(panel, "Header", "背景音乐", 22, UIColors.Dim).Layout(prefH: 32);
+
+            var trackRow = Rect("Track", panel).Layout(prefH: 56);
+            trackRow.HLayout(12, Pad(0));
+            var title = Text(trackRow, "Title", "Sanctuary", 28, UIColors.Primary, bold: true);
+            title.Layout(flexW: 1, prefH: 42);
+            var next = MakeButton(trackRow, "NextButton", "下一首", ButtonStyle.Outline, UIColors.Primary, 130, 50, out _, 22);
+
+            var volumeRow = Rect("Volume", panel).Layout(prefH: 44);
+            volumeRow.HLayout(14, Pad(0));
+            Text(volumeRow, "Label", "音量", 22, UIColors.Neutral).Layout(prefW: 52, prefH: 34);
+            var slider = BuildSlider(volumeRow, "Slider");
+            ((RectTransform)slider.transform).Layout(flexW: 1, prefH: 32);
+            var volume = Text(volumeRow, "Value", "45%", 22, UIColors.Neutral, TextAlignmentOptions.MidlineRight);
+            volume.Layout(prefW: 64, prefH: 34);
+
+            closeRt.gameObject.SetActive(false);
+            panel.gameObject.SetActive(false);
+            return (panel.gameObject, closeArea, title, next, slider, volume);
+        }
+
+        /// <summary>横向滑条（0~1）：底槽用进度条底图，填充用进度条填充图，手柄是一个小方块。</summary>
+        private static Slider BuildSlider(Transform parent, string name)
+        {
+            var root = Rect(name, parent);
+
+            var track = Panel("Background", root, "ui_progress_bg", UIColors.Neutral);
+            track.anchorMin = new Vector2(0, 0.5f);
+            track.anchorMax = new Vector2(1, 0.5f);
+            track.sizeDelta = new Vector2(0, 16);
+            track.GetComponent<Image>().raycastTarget = true; // 点底槽任意位置可以直接跳过去
+
+            var fillArea = Rect("Fill Area", root);
+            fillArea.anchorMin = new Vector2(0, 0.5f);
+            fillArea.anchorMax = new Vector2(1, 0.5f);
+            fillArea.sizeDelta = new Vector2(0, 16);
+            var fill = Rect("Fill", fillArea);
+            fill.sizeDelta = Vector2.zero;
+            fill.AddImage(LoadSprite("ui_progress_fill"), UIColors.Primary);
+
+            // 手柄可活动范围左右各缩进半个手柄宽，拖到两端时手柄不会伸出底槽
+            var handleArea = Rect("Handle Slide Area", root).Stretch(10, 0, 10, 0);
+            var handle = Rect("Handle", handleArea);
+            handle.sizeDelta = new Vector2(20, 0);
+            var handleImage = handle.AddImage(LoadSprite("ui_button_primary"), UIColors.Primary);
+            handleImage.raycastTarget = true;
+
+            var slider = root.gameObject.AddComponent<Slider>();
+            slider.fillRect = fill;
+            slider.handleRect = handle;
+            slider.targetGraphic = handleImage;
+            slider.direction = Slider.Direction.LeftToRight;
+            slider.minValue = 0f;
+            slider.maxValue = 1f;
+            slider.value = 0.45f;
+            slider.navigation = new Navigation { mode = Navigation.Mode.None };
+            return slider;
+        }
+
+        /// <summary>给一块界面加独立的子 Canvas（interactive = 里面有按钮 / 滚动，需要自己的 GraphicRaycaster）。</summary>
+        private static void SplitCanvas(Transform node, bool interactive)
+        {
+            var canvas = node.gameObject.AddComponent<Canvas>();
+            canvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1;
+            if (interactive) node.gameObject.AddComponent<GraphicRaycaster>();
+        }
+
         /// <summary>给按钮加两步确认（第一次点显示 confirmText，几秒内再点才执行）。</summary>
         private static ConfirmButton AddConfirm(Button button, TMP_Text label, string confirmText)
         {
@@ -220,6 +337,19 @@ namespace Pawnshop.Editor.UIBuilder
             var message = Text(mainGroup, "Message", "每天打烊后自动存档", 22, UIColors.Dim, TextAlignmentOptions.Center);
             message.Layout(prefH: 40);
 
+            // ---- 右下角：背景音乐（方形按钮 + 音符图标），点开悬浮窗
+            const float musicSize = 88f, musicMargin = 40f;
+            var music = MakeButton(root, "MusicButton", "", ButtonStyle.Outline, UIColors.Primary, musicSize, musicSize, out var musicButtonLabel);
+            Object.DestroyImmediate(musicButtonLabel.gameObject);
+            var musicRt = (RectTransform)music.transform;
+            musicRt.anchorMin = musicRt.anchorMax = musicRt.pivot = new Vector2(1, 0);
+            musicRt.anchoredPosition = new Vector2(-musicMargin, musicMargin);
+            musicRt.sizeDelta = new Vector2(musicSize, musicSize);
+            var note = Rect("Icon", music.transform.Find("Visual")).Stretch(18, 18, 18, 18)
+                .AddImage(LoadSprite("icon_music"), UIColors.Primary, sliced: false);
+            note.preserveAspect = true;
+            note.raycastTarget = false;
+
             // ---- 第二层：存档列表
             var loadGroup = Panel("LoadGroup", root, "ui_panel_main", UIColors.Primary);
             loadGroup.anchorMin = loadGroup.anchorMax = new Vector2(0.5f, 0.5f);
@@ -240,11 +370,16 @@ namespace Pawnshop.Editor.UIBuilder
             var back = MakeButton(footer, "BackButton", "返回", ButtonStyle.Outline, UIColors.Neutral, 180, 56, out _, 26);
             loadGroup.gameObject.SetActive(false);
 
+            // 最后创建 = 画在最上层（盖住存档列表等）
+            var musicUi = BuildMusicPanel(root, musicSize + musicMargin + 12f, musicMargin);
+
             var view = root.gameObject.AddComponent<MainMenuView>();
             Wire(view, ("mainGroup", mainGroup.gameObject), ("newGameButton", newGame), ("loadButton", load),
                 ("loadLabel", loadLabel), ("quitButton", quit), ("messageText", message),
                 ("loadGroup", loadGroup.gameObject), ("rowTemplate", row), ("emptyText", empty),
-                ("loadMessageText", loadMessage), ("backButton", back));
+                ("loadMessageText", loadMessage), ("backButton", back), ("musicButton", music),
+                ("musicPanel", musicUi.panel), ("musicCloseArea", musicUi.closeArea), ("musicLabel", musicUi.title),
+                ("nextTrackButton", musicUi.next), ("volumeSlider", musicUi.slider), ("volumeText", musicUi.volume));
             return view;
         }
 
@@ -288,7 +423,8 @@ namespace Pawnshop.Editor.UIBuilder
             var hint = Text(screen, "Hint", "批发价 = 市价 × 0.7", 22, UIColors.Dim);
             hint.Layout(prefH: 32);
 
-            ScrollList(screen, "List", out var content).Layout(flexH: 1);
+            var list = VirtualScrollList(screen, "List", out var content);
+            list.Layout(flexH: 1);
             var row = BuildMarketRow(content);
 
             var footer = Rect("Footer", screen).Layout(prefH: 64);
@@ -297,7 +433,7 @@ namespace Pawnshop.Editor.UIBuilder
             var open = MakeButton(footer, "OpenShopButton", "开门营业", ButtonStyle.Primary, UIColors.Primary, 260, 60, out _, 28);
 
             var view = screen.gameObject.AddComponent<MarketView>();
-            Wire(view, ("rowTemplate", row), ("hintText", hint), ("openShopButton", open));
+            Wire(view, ("rowTemplate", row), ("virtualScroll", list), ("hintText", hint), ("openShopButton", open));
             return view;
         }
 
@@ -339,6 +475,8 @@ namespace Pawnshop.Editor.UIBuilder
             var window = Panel("Window", left, "ui_window_frame", UIColors.Primary).Layout(prefH: 420);
             var portrait = Rect("Portrait", window).Stretch(36, 48, 36, 0)
                 .AddImage(LoadSprite("ui_silhouette"), UIColors.Primary.WithAlpha(0.55f), sliced: false);
+            portrait.material = HologramMaterial; // 全息投影：扫描线、干扰、色差
+            portrait.gameObject.AddComponent<UIEffectCoords>();
             var customerName = Text(left, "Name", "顾客", 32, UIColors.Neutral, TextAlignmentOptions.Center, bold: true);
             customerName.Layout(prefH: 46);
             var intent = Text(left, "Intent", "", 22, UIColors.Neutral, TextAlignmentOptions.Center);
@@ -358,10 +496,11 @@ namespace Pawnshop.Editor.UIBuilder
             // 顾客来卖：物品卡
             var seller = Panel("SellerGroup", right, "ui_panel_sub", UIColors.Neutral);
             seller.VLayout(16, Pad(24, 24, 20, 20));
-            var head = Rect("Head", seller).Layout(prefH: 110);
+            var head = Rect("Head", seller).Layout(prefH: 124); // 名称 47 + 两行信息各 32 + 间距 12
             head.HLayout(20, Pad(0));
             var itemIcon = Rect("ItemIcon", head).Layout(prefW: 100, prefH: 100).AddImage(null, UIColors.Primary, sliced: false);
             itemIcon.preserveAspect = true;
+            var itemIconEffect = AddItemIconEffect(itemIcon);
             var info = Rect("Info", head).Layout(flexW: 1);
             info.VLayout(6, Pad(0), TextAnchor.MiddleLeft);
             var itemName = Text(info, "Name", "物品", 32, UIColors.Neutral, bold: true);
@@ -411,7 +550,7 @@ namespace Pawnshop.Editor.UIBuilder
             var view = screen.gameObject.AddComponent<CounterView>();
             Wire(view,
                 ("portrait", portrait), ("customerNameText", customerName), ("intentText", intent), ("descriptionText", description), ("moodText", mood),
-                ("sellerGroup", seller.gameObject), ("itemIcon", itemIcon), ("itemNameText", itemName), ("itemInfoText", itemInfo),
+                ("sellerGroup", seller.gameObject), ("itemIcon", itemIcon), ("itemIconEffect", itemIconEffect), ("itemNameText", itemName), ("itemInfoText", itemInfo),
                 ("appraisalText", appraisal), ("appraiseButton", appraise), ("appraiseLabel", appraiseLabel),
                 ("beginHaggleButton", beginHaggle), ("beginHaggleLabel", beginLabel),
                 ("buyerGroup", buyer.gameObject), ("wantedText", wanted), ("noMatchText", noMatch), ("choiceTemplate", choice),
@@ -458,23 +597,26 @@ namespace Pawnshop.Editor.UIBuilder
             title.Layout(prefH: 40);
             var empty = Text(panel, "Empty", "仓库空空如也，去批发市场进点货吧。", 20, UIColors.Dim);
             empty.Layout(prefH: 30);
-            ScrollList(panel, "List", out var content, 6).Layout(flexH: 1);
+            var list = VirtualScrollList(panel, "List", out var content);
+            list.Layout(flexH: 1);
             var row = BuildInventoryRow(content, forCounter: false);
 
             var view = panel.gameObject.AddComponent<InventoryView>();
-            Wire(view, ("titleText", title), ("emptyText", empty), ("rowTemplate", row));
+            Wire(view, ("titleText", title), ("emptyText", empty), ("rowTemplate", row), ("virtualScroll", list));
             return view;
         }
 
         private static InventoryRowView BuildInventoryRow(RectTransform content, bool forCounter)
         {
-            var row = Panel("RowTemplate", content, "ui_panel_sub", UIColors.Neutral.WithAlpha(0.3f)).Layout(prefH: 68);
+            // 名称 32 + 间距 2 + 明细 27 + 上下边距 12 = 73
+            var row = Panel("RowTemplate", content, "ui_panel_sub", UIColors.Neutral.WithAlpha(0.3f)).Layout(prefH: 74);
             row.HLayout(14, Pad(12, 12, 6, 6));
             row.GetComponent<Image>().raycastTarget = true; // 悬浮提示需要接收鼠标
             var tooltip = row.gameObject.AddComponent<TooltipTrigger>();
 
             var icon = Rect("Icon", row).Layout(prefW: 48, prefH: 48).AddImage(null, UIColors.Primary, sliced: false);
             icon.preserveAspect = true;
+            var iconEffect = AddItemIconEffect(icon);
             var texts = Rect("Texts", row).Layout(flexW: 1);
             texts.VLayout(2, Pad(0), TextAnchor.MiddleLeft);
             var name = Text(texts, "Name", "物品", 22, UIColors.Neutral);
@@ -498,7 +640,60 @@ namespace Pawnshop.Editor.UIBuilder
 
             var view = row.gameObject.AddComponent<InventoryRowView>();
             Wire(view, ("icon", icon), ("nameText", name), ("detailText", detail), ("tagText", tag),
-                ("selectButton", select), ("selectLabel", selectLabel), ("tooltip", tooltip));
+                ("selectButton", select), ("selectLabel", selectLabel), ("tooltip", tooltip), ("iconEffect", iconEffect));
+            return view;
+        }
+
+        // ================================================================ 早上：事件弹窗
+
+        private static IncidentView BuildIncident(RectTransform game)
+        {
+            // 全屏压暗并挡住点击：事件处理完之前不能进货、开门
+            var root = Rect("IncidentOverlay", game).Stretch();
+            root.AddImage(null, new Color(0f, 0f, 0f, 0.62f), raycast: true);
+
+            var dialog = Panel("Dialog", root, "ui_panel_main", UIColors.Accent);
+            dialog.anchorMin = dialog.anchorMax = new Vector2(0.5f, 0.5f);
+            dialog.sizeDelta = new Vector2(980, 680);
+            dialog.VLayout(16, Pad(56, 56, 44, 44));
+
+            var title = Text(dialog, "Title", "事件", 38, UIColors.Accent, bold: true);
+            title.Layout(prefH: 54);
+            Rect("Divider", dialog).Layout(prefH: 8).AddImage(LoadSprite("ui_divider"), UIColors.Accent, sliced: false).preserveAspect = false;
+
+            var speaker = Text(dialog, "Speaker", "说话人", 26, UIColors.Primary, bold: true);
+            speaker.Layout(prefH: 38);
+
+            // 正文本身是一个透明按钮：点一下跳过打字机效果
+            var bodyRoot = Rect("Body", dialog).Layout(flexH: 1);
+            bodyRoot.AddImage(null, Color.clear, raycast: true);
+            var skip = bodyRoot.gameObject.AddComponent<Button>();
+            skip.transition = Selectable.Transition.None;
+            skip.navigation = new Navigation { mode = Navigation.Mode.None };
+            var body = Text(bodyRoot, "Text", "", 28, UIColors.Neutral, TextAlignmentOptions.TopLeft);
+            body.rectTransform.Stretch();
+            body.enableWordWrapping = true;
+            body.lineSpacing = 16;
+            body.overflowMode = TextOverflowModes.Overflow;
+
+            var outcomes = Text(dialog, "Outcomes", "", 24, UIColors.Neutral, TextAlignmentOptions.TopLeft);
+            outcomes.enableWordWrapping = true;
+            outcomes.overflowMode = TextOverflowModes.Overflow;
+            outcomes.Layout(prefH: 90);
+
+            var choices = Rect("Choices", dialog);
+            choices.VLayout(12, Pad(0));
+            var choice = MakeButton(choices, "ChoiceTemplate", "选项", ButtonStyle.Outline, UIColors.Primary, 868, 62, out _, 26);
+
+            var footer = Rect("Footer", dialog).Layout(prefH: 64);
+            footer.HLayout(0, Pad(0), TextAnchor.MiddleRight);
+            Spacer(footer, horizontal: true);
+            var close = MakeButton(footer, "CloseButton", "知道了", ButtonStyle.Primary, UIColors.Accent, 220, 60, out _, 28);
+
+            var view = root.gameObject.AddComponent<IncidentView>();
+            Wire(view, ("titleText", title), ("speakerText", speaker), ("bodyText", body), ("outcomeText", outcomes),
+                ("choiceTemplate", choice), ("closeButton", close), ("skipArea", skip));
+            root.gameObject.SetActive(false);
             return view;
         }
 
@@ -523,7 +718,7 @@ namespace Pawnshop.Editor.UIBuilder
             // 素材自带深色底 + 白描边，整体染成青色 → 青色描边 + 深青底
             panel.AddImage(LoadSprite("ui_panel_tooltip"), UIColors.Primary);
 
-            var header = Rect("Header", panel).Layout(prefH: 60);
+            var header = Rect("Header", panel).Layout(prefH: 68); // 标题 38 + 间距 2 + 副标题 27
             header.HLayout(14, Pad(0), TextAnchor.MiddleLeft);
             var icon = Rect("Icon", header).Layout(prefW: 56, prefH: 56).AddImage(null, Color.white, sliced: false);
             icon.preserveAspect = true;
@@ -558,16 +753,16 @@ namespace Pawnshop.Editor.UIBuilder
             var panel = Panel("LogPanel", side, "ui_panel_sub", UIColors.Neutral).Layout(prefH: 1, flexH: 0.38f);
             panel.VLayout(6, Pad(24, 24, 18, 18));
 
-            Text(panel, "Title", "日志", 22, UIColors.Dim).Layout(prefH: 30);
-            var mask = Rect("TextMask", panel).Layout(flexH: 1);
-            mask.gameObject.AddComponent<RectMask2D>();
-            var text = Text(mask, "Text", "", 19, UIColors.Neutral, TextAlignmentOptions.BottomLeft);
-            text.rectTransform.Stretch();
-            text.enableWordWrapping = true;
-            text.overflowMode = TextOverflowModes.Overflow;
+            Text(panel, "Title", "日志（滚轮可以往回翻）", 22, UIColors.Dim).Layout(prefH: 30);
+            var list = VirtualScrollList(panel, "List", out var content);
+            list.Layout(flexH: 1);
+            // 每行一个文字，高度由 LogView 按内容测量（长句会换行）
+            var line = Text(content, "LineTemplate", "", 19, UIColors.Neutral, TextAlignmentOptions.TopLeft);
+            line.enableWordWrapping = true;
+            line.overflowMode = TextOverflowModes.Overflow;
 
             var view = panel.gameObject.AddComponent<LogView>();
-            Wire(view, ("text", text));
+            Wire(view, ("scroll", list), ("lineTemplate", line));
             return view;
         }
     }

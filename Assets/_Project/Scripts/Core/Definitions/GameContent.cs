@@ -12,12 +12,15 @@ namespace Pawnshop.Core
         public GameRules Rules { get; }
         public IReadOnlyList<ItemDefinition> Items { get; }
         public IReadOnlyList<CustomerArchetype> Archetypes { get; }
+        public IReadOnlyList<IncidentDefinition> Incidents { get; }
 
-        public GameContent(GameRules rules, IEnumerable<ItemDefinition> items, IEnumerable<CustomerArchetype> archetypes)
+        public GameContent(GameRules rules, IEnumerable<ItemDefinition> items, IEnumerable<CustomerArchetype> archetypes,
+            IEnumerable<IncidentDefinition> incidents = null)
         {
             Rules = rules ?? throw new ArgumentNullException(nameof(rules));
             Items = (items ?? Enumerable.Empty<ItemDefinition>()).ToList();
             Archetypes = (archetypes ?? Enumerable.Empty<CustomerArchetype>()).ToList();
+            Incidents = (incidents ?? Enumerable.Empty<IncidentDefinition>()).ToList();
 
             foreach (var item in Items)
             {
@@ -75,6 +78,15 @@ namespace Pawnshop.Core
                     errors.Add($"{label}：没有偏好类别");
                 else if (!a.PreferredCategories.Any(c => Items.Any(i => i != null && i.Category == c)))
                     errors.Add($"{label}：偏好类别下没有任何商品");
+            }
+
+            if (Rules.IncidentChancePerDay < 0f || Rules.IncidentChancePerDay > 1f) errors.Add("规则：每日事件概率应在 0~1");
+            var incidentIds = new HashSet<string>();
+            foreach (var incident in Incidents)
+            {
+                if (incident == null) { errors.Add("事件列表中有空引用"); continue; }
+                if (incident.Id != null && !incidentIds.Add(incident.Id)) errors.Add($"事件 [{incident.Id}]：Id 重复");
+                errors.AddRange(incident.Validate(FindItem));
             }
 
             return errors;

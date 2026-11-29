@@ -1,0 +1,5 @@
+硬币音效来源（均为 CC0 公有领域授权，可商用，无需署名）
+- coins_splash.ogg  ← "Coin Splash" by LordTomorrow  https://opengameart.org/content/coin-splash
+- coins_handful.ogg ← coins.ogg, "Spinning coin sprites" by KillGorack  https://opengameart.org/node/183296
+- coin_single.ogg   ← coin.ogg,  同上
+License: CC0 1.0  https://creativecommons.org/publicdomain/zero/1.0/

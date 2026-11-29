@@ -13,7 +13,8 @@ namespace Pawnshop.Core
     public sealed class SessionSnapshot
     {
         /// <summary>快照格式版本，结构变化时递增，读档时据此判断能否兼容。</summary>
-        public const int CurrentVersion = 1;
+        /// 2：加入每日事件（FiredIncidents、DayReport 的事件字段）；版本 1 的存档可以直接读，缺的字段取默认值。
+        public const int CurrentVersion = 2;
 
         public int Version = CurrentVersion;
 
@@ -33,6 +34,9 @@ namespace Pawnshop.Core
         public List<ItemSnapshot> Inventory = new List<ItemSnapshot>();
         public List<MarketSnapshot> Market = new List<MarketSnapshot>();
         public List<DayReportSnapshot> History = new List<DayReportSnapshot>();
+
+        /// <summary>本局出现过的事件 Id。</summary>
+        public List<string> FiredIncidents = new List<string>();
     }
 
     [Serializable]
@@ -74,6 +78,9 @@ namespace Pawnshop.Core
         public bool HasExposed;
         public ItemSnapshot ExposedItem = new ItemSnapshot();
         public string ExposedByArchetypeId;
+
+        public string IncidentTitle;
+        public int IncidentMoney;
     }
 
     /// <summary>存档内容和当前配置对不上（商品被删、版本不兼容等）。</summary>

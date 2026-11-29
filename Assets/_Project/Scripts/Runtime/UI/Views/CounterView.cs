@@ -18,6 +18,8 @@ namespace Pawnshop.Runtime.UI
         [Header("顾客来卖：物品卡")]
         [SerializeField] private GameObject sellerGroup;
         [SerializeField] private Image itemIcon;
+        [Tooltip("物品图标特效（珍品流光、鉴定显现）；旧版界面没有时忽略")]
+        [SerializeField] private ItemIconEffect itemIconEffect;
         [SerializeField] private TMP_Text itemNameText;
         [SerializeField] private TMP_Text itemInfoText;
         [SerializeField] private TMP_Text appraisalText;
@@ -114,6 +116,17 @@ namespace Pawnshop.Runtime.UI
             itemInfoText.text = info;
             appraisalText.text = appraisal;
             appraisalText.color = appraisalColor;
+        }
+
+        public void SetItemShine(bool shine)
+        {
+            if (itemIconEffect != null) itemIconEffect.SetShine(shine);
+        }
+
+        /// <summary>鉴定成功：图标从上到下扫描显现一次。</summary>
+        public void PlayItemReveal()
+        {
+            if (itemIconEffect != null) itemIconEffect.PlayReveal();
         }
 
         public void SetAppraiseButton(string label, bool visible, bool interactable)

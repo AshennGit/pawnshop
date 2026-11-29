@@ -8,7 +8,8 @@ namespace Pawnshop.Core.Simulation
     /// </summary>
     public static class SampleContent
     {
-        public static GameContent Create() => new GameContent(new GameRules(), CreateItems(), CreateArchetypes());
+        public static GameContent Create() =>
+            new GameContent(new GameRules(), CreateItems(), CreateArchetypes(), SampleIncidents.Create());
 
         public static List<ItemDefinition> CreateItems() => new List<ItemDefinition>
         {

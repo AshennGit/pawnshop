@@ -54,6 +54,10 @@ namespace Pawnshop.Core
         public ItemInstance ExposedItem { get; internal set; }
         public Customer ExposedBy { get; internal set; }
 
+        /// <summary>当天早上发生的事件标题（没有事件为 null），以及事件带来的资金变化。</summary>
+        public string IncidentTitle { get; internal set; }
+        public int IncidentMoney { get; internal set; }
+
         public int NetChange => EndMoney - StartMoney;
     }
 }

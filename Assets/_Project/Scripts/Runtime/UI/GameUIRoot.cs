@@ -29,6 +29,8 @@ namespace Pawnshop.Runtime.UI
         [SerializeField] private ReportView report;
         [SerializeField] private InventoryView inventory;
         [SerializeField] private LogView log;
+        [Tooltip("早上的事件弹窗；旧版界面没有时，事件只写进日志并自动选第一个选项")]
+        [SerializeField] private IncidentView incident;
 
         [Tooltip("按 ItemCategory 枚举顺序：补给、武器、科技、医疗、古物")]
         [SerializeField] private Sprite[] categoryIcons = new Sprite[5];
@@ -85,6 +87,7 @@ namespace Pawnshop.Runtime.UI
         {
             if (gameRoot != null) gameRoot.SetActive(false);
             mainMenu.Show(true);
+            if (MusicPlayer.Instance != null) MusicPlayer.Instance.Resume(); // 背景音乐只在主菜单播放
             _menuPresenter.OnShown(message, color);
         }
 
@@ -101,6 +104,7 @@ namespace Pawnshop.Runtime.UI
 
             // 先激活对局界面再绑定，保证各 View 的 Awake 已执行
             if (mainMenu != null) mainMenu.Show(false);
+            if (MusicPlayer.Instance != null) MusicPlayer.Instance.Pause();
             if (gameRoot != null) gameRoot.SetActive(true);
             log.Clear();
 
@@ -111,6 +115,8 @@ namespace Pawnshop.Runtime.UI
             _presenters.Add(new CounterPresenter(context, counter));
             _presenters.Add(new ReportPresenter(context, report));
             _presenters.Add(new InventoryPresenter(context, inventory));
+            if (incident != null) _presenters.Add(new IncidentPresenter(context, incident));
+            else _presenters.Add(new AutoIncidentPresenter(context));
 
             session.Events.Subscribe<PhaseChangedEvent>(OnPhaseChanged);
             ShowScreen(session.Phase);

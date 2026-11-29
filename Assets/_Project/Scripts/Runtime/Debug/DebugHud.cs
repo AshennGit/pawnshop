@@ -193,10 +193,34 @@ namespace Pawnshop.Runtime.Debugging
             if (s.Phase == DayPhase.Business) GUILayout.Label($"剩余时间 {s.MinutesLeft} 分钟 · 排队 {s.CustomersWaiting} 人");
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
+            DrawRenderStats();
+        }
+
+        /// <summary>渲染统计（只在编辑器里有）：用来对比打图集、拆 Canvas 前后的批次数。</summary>
+        private static void DrawRenderStats()
+        {
+#if UNITY_EDITOR
+            GUILayout.Label($"渲染：Batches {UnityEditor.UnityStats.batches} · SetPass {UnityEditor.UnityStats.setPassCalls} · " +
+                            $"三角形 {UnityEditor.UnityStats.triangles} · Canvas {FindObjectsOfType<Canvas>().Length} 个");
+#endif
         }
 
         private void DrawMorning()
         {
+            var incident = _session.ActiveIncident;
+            if (incident != null && !incident.IsFinished)
+            {
+                GUILayout.Label($"【事件】{incident.Title}");
+                var node = incident.Current;
+                GUILayout.Label(string.IsNullOrEmpty(node.Speaker) ? node.Text : $"{node.Speaker}：{node.Text}");
+                for (int i = 0; i < incident.Choices.Count; i++)
+                {
+                    int index = i;
+                    if (GUILayout.Button(incident.Choices[i], GUILayout.Height(28))) Defer(() => _session.ChooseIncidentOption(index));
+                }
+                GUILayout.Space(10);
+            }
+
             GUILayout.Label("批发市场（批发价 = 市价 × " + _session.Rules.WholesalePriceFactor.ToString("0.##") + "）");
             foreach (var item in _session.Content.Items)
             {
@@ -213,7 +237,9 @@ namespace Pawnshop.Runtime.Debugging
             }
 
             GUILayout.Space(10);
+            GUI.enabled = _session.CanOpenShop;
             if (GUILayout.Button("开门营业", GUILayout.Height(36))) Defer(_session.OpenShop);
+            GUI.enabled = true;
         }
 
         private void DrawBusiness()

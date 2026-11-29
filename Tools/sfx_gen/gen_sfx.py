@@ -11,6 +11,8 @@
 - sfx_ui_deny       点了不可用的按钮：两下低沉的「嗡」
 - sfx_money_up      进账：两声被捂住的「叮」
 - sfx_money_down    出账：短促下沉音
+- sfx_ui_soft_*     v3 柔和电子音（悬停 / 按下 / 松开 / 不可用），目前没在用（按钮换回了 Kenney 的木头敲击声），保留备选；
+                    金钱音效现在用 Kenney 的硬币声（Art/Audio/Kenney），上面两个 money 仅作后备
 
 用法：python gen_sfx.py [输出目录]
 """
@@ -139,6 +141,38 @@ def money_down():
     return finish(x, 0.4, attack_ms=4, cutoff=900)
 
 
+# ---------------------------------------------------------------- v3：柔和电子音（按钮）
+# 下载的电子界面音偏尖（方波 / 锯齿 + 很硬的起音）。这里用几乎纯的正弦：
+# 只带一点二次谐波、起音 5~8ms 的升余弦淡入、指数衰减，再过 1.5kHz 低通，听起来像柔和低沉的「嘟」。
+# v3.1 整体降低约一个八度：按下约 415Hz、松开约 622Hz（上行纯五度），不可用是 C4 → G#3 的下行。
+
+def soft_blip(f0, f1, duration, rate, attack_ms=5, harmonic=0.08):
+    t = t_axis(duration)
+    x = sweep(f0, f1, duration, curve=4)
+    x = x + harmonic * sweep(f0 * 2, f1 * 2, duration, curve=4)
+    x *= np.exp(-rate * t)
+    n = max(1, int(SR * attack_ms / 1000))
+    x[:n] *= 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, n))  # 升余弦起音，比线性更圆
+    return x
+
+
+def soft_hover():
+    return finish(soft_blip(530, 515, 0.06, 55, attack_ms=8, harmonic=0.0), 0.2, attack_ms=0, cutoff=1500)
+
+
+def soft_press():
+    return finish(soft_blip(440, 405, 0.11, 32, attack_ms=6, harmonic=0.12), 0.6, attack_ms=0, cutoff=1500)
+
+
+def soft_release():
+    return finish(soft_blip(625, 620, 0.07, 50, attack_ms=6, harmonic=0.1), 0.4, attack_ms=0, cutoff=1500)
+
+
+def soft_deny():
+    x = place(0.28, soft_blip(262, 252, 0.12, 24, harmonic=0.15), 0.0) + place(0.28, soft_blip(208, 200, 0.14, 22, harmonic=0.15), 0.12)  # C4 → G#3，下行
+    return finish(x, 0.5, attack_ms=0, cutoff=1000)
+
+
 SOUNDS = {
     "sfx_ui_hover": hover,
     "sfx_ui_press": press,
@@ -146,6 +180,10 @@ SOUNDS = {
     "sfx_ui_deny": deny,
     "sfx_money_up": money_up,
     "sfx_money_down": money_down,
+    "sfx_ui_soft_hover": soft_hover,
+    "sfx_ui_soft_press": soft_press,
+    "sfx_ui_soft_release": soft_release,
+    "sfx_ui_soft_deny": soft_deny,
 }
 
 

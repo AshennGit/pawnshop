@@ -71,7 +71,15 @@ namespace Pawnshop.Runtime.UI
                     $"店铺歇业，房租照交。</color></size>\n\n";
             }
 
-            string body = exposed +
+            string incident = "";
+            if (!string.IsNullOrEmpty(r.IncidentTitle))
+            {
+                string money = r.IncidentMoney == 0 ? ""
+                    : r.IncidentMoney > 0 ? $"　<color={up}>+{r.IncidentMoney}</color>" : $"　<color={down}>{r.IncidentMoney}</color>";
+                incident = $"今日事件　{r.IncidentTitle}{money}\n";
+            }
+
+            string body = exposed + incident +
                 $"卖货收入　<color={up}>+{r.Revenue}</color>\n" +
                 $"进货 / 收购　<color={down}>-{r.Spent}</color>\n" +
                 $"卖出毛利　{r.GrossProfit}\n" +

@@ -21,6 +21,7 @@ namespace Pawnshop.Editor.Tools
         private const string DataRoot = "Assets/_Project/Data";
         private const string ItemFolder = DataRoot + "/Items";
         private const string CustomerFolder = DataRoot + "/Customers";
+        private const string IncidentFolder = DataRoot + "/Incidents";
         private const string DatabasePath = DataRoot + "/GameDatabase.asset";
         private const string ItemIconFolder = "Assets/_Project/Art/Items";
 
@@ -38,8 +39,8 @@ namespace Pawnshop.Editor.Tools
         private static void OverwriteSampleDataMenu()
         {
             if (!EditorUtility.DisplayDialog("覆盖示例数据",
-                    "会把 Data/Items 和 Data/Customers 下同名资源的数值全部改回 SampleContent 里的值（图标、描述文本等不受影响），" +
-                    "并把缺失的商品和顾客加进游戏数据库。\n\n手动调过的数值会丢失，确定吗？", "覆盖", "取消"))
+                    "会把 Data/Items、Data/Customers、Data/Incidents 下同名资源的数值全部改回 SampleContent 里的值（图标、描述文本等不受影响；" +
+                    "事件图整张重写，节点位置重新排布），并把缺失的条目加进游戏数据库。\n\n手动调过的数值会丢失，确定吗？", "覆盖", "取消"))
                 return;
             GenerateSampleData(overwrite: true);
         }
@@ -52,6 +53,7 @@ namespace Pawnshop.Editor.Tools
         {
             EnsureFolder(ItemFolder);
             EnsureFolder(CustomerFolder);
+            EnsureFolder(IncidentFolder);
 
             var itemAssets = new List<ItemDefinitionSO>();
             foreach (var def in SampleContent.CreateItems())
@@ -98,19 +100,41 @@ namespace Pawnshop.Editor.Tools
                 }));
             }
 
+            // 事件图结构复杂，不逐个字段写 SerializedProperty，直接调用资源自己的 CopyFrom
+            var incidentAssets = new List<IncidentGraphSO>();
+            foreach (var def in SampleIncidents.Create())
+            {
+                string path = $"{IncidentFolder}/Incident_{def.Id}.asset";
+                var asset = AssetDatabase.LoadAssetAtPath<IncidentGraphSO>(path);
+                if (asset == null)
+                {
+                    asset = ScriptableObject.CreateInstance<IncidentGraphSO>();
+                    asset.CopyFrom(def);
+                    AssetDatabase.CreateAsset(asset, path);
+                }
+                else if (overwrite)
+                {
+                    Undo.RecordObject(asset, "覆盖示例事件");
+                    asset.CopyFrom(def);
+                    EditorUtility.SetDirty(asset);
+                }
+                incidentAssets.Add(asset);
+            }
+
             int iconsAssigned = AssignMissingIcons(itemAssets);
 
             var database = CreateOrUpdate<GameDatabaseSO>(DatabasePath, false, so => { });
             var dbSo = new SerializedObject(database);
             int added = AppendMissing(dbSo.FindProperty("items"), itemAssets)
-                        + AppendMissing(dbSo.FindProperty("archetypes"), customerAssets);
+                        + AppendMissing(dbSo.FindProperty("archetypes"), customerAssets)
+                        + AppendMissing(dbSo.FindProperty("incidents"), incidentAssets);
             dbSo.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(database);
 
             AssetDatabase.SaveAssets();
             EditorGUIUtility.PingObject(database);
             Debug.Log($"示例数据就绪{(overwrite ? "（已覆盖数值）" : "")}：{itemAssets.Count} 个商品（新挂图标 {iconsAssigned} 个）、" +
-                      $"{customerAssets.Count} 个顾客模板，数据库新增 {added} 条 → {DatabasePath}", database);
+                      $"{customerAssets.Count} 个顾客模板、{incidentAssets.Count} 个事件，数据库新增 {added} 条 → {DatabasePath}", database);
             return database;
         }
 

@@ -1,3 +1,5 @@
 # 字体源文件和预烘焙的 SDF 字体资产体积大（单个 8~36MB），走 Git LFS
 Assets/_Project/Art/Fonts/*.otf filter=lfs diff=lfs merge=lfs -text
 Assets/_Project/Art/Fonts/*SDF.asset filter=lfs diff=lfs merge=lfs -text
+# 背景音乐（单首 4~6MB）
+Assets/_Project/Art/Audio/Music/*.mp3 filter=lfs diff=lfs merge=lfs -text

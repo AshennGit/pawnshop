@@ -25,6 +25,7 @@ MonoBehaviour:
     ServeBaseMinutes: 10
     HaggleRoundMinutes: 10
     AppraiseMinutes: 30
+    IncidentChancePerDay: 0.5
     JailDays: 3
     ScavengerFakeDetectChance: 0
     MerchantFakeDetectChance: 1
@@ -66,3 +67,10 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 4572c558da1f62b4eb04d135f3d4b003, type: 2}
   - {fileID: 11400000, guid: 63705b16a33410442ab6e18e0b9ddbbe, type: 2}
   - {fileID: 11400000, guid: 6b6fdc7ad1bba0e4cb568898d4a0aa8d, type: 2}
+  incidents:
+  - {fileID: 11400000, guid: 0eb58460ab4e28640a1c1f8e78b73b48, type: 2}
+  - {fileID: 11400000, guid: f5c61f39c0851ec4ab30a07d0de3d08f, type: 2}
+  - {fileID: 11400000, guid: 57e1b07eaf6909e4eb9009ef5ab69619, type: 2}
+  - {fileID: 11400000, guid: 99a9e41898272db4aa9a7e1eedc9824b, type: 2}
+  - {fileID: 11400000, guid: 80300663962b68543944e529f90d7f88, type: 2}
+  - {fileID: 11400000, guid: 36fd2545eddebad478d05a98e980b79b, type: 2}

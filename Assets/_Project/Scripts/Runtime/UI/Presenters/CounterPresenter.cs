@@ -17,7 +17,11 @@ namespace Pawnshop.Runtime.UI
 
             Listen<CustomerArrivedEvent>(_ => { _view.PriceInput = ""; Refresh(); });
             Listen<HaggleRoundEvent>(_ => Refresh());
-            Listen<ItemAppraisedEvent>(_ => Refresh());
+            Listen<ItemAppraisedEvent>(e =>
+            {
+                Refresh();
+                if (e.Success && e.Item == Session.CurrentCustomer?.OfferedItem) _view.PlayItemReveal();
+            });
             Listen<TimeChangedEvent>(_ => Refresh());
             Listen<InventoryChangedEvent>(_ => Refresh());
 
@@ -142,6 +146,7 @@ namespace Pawnshop.Runtime.UI
                 : $"{DisplayText.Category(def.Category)}　·　标准市价 {Session.Market.GetPrice(def)}";
 
             _view.SetItem(Ctx.ItemIcon(def), UIContext.ItemColor(def), def.DisplayName, info, appraisal, appraisalColor);
+            _view.SetItemShine(item.IsTreasure);
 
             int cost = Session.Rules.AppraiseMinutes;
             _view.SetAppraiseButton(item.FailedAppraisals > 0 ? $"再鉴定（{cost} 分钟）" : $"鉴定（{cost} 分钟）",
@@ -183,6 +188,7 @@ namespace Pawnshop.Runtime.UI
 
             row.Set(Ctx.ItemIcon(def), UIContext.ItemColor(def), def.DisplayName,
                 $"成本 {item.CostBasis}　·　市价约 {item.GetKnownValue(Session.Market)}", tag, tagColor);
+            row.SetRare(item.IsTreasure);
             row.SetSelectable("拿给他看", selectable ? () => BeginSellToCustomer(item) : (UnityEngine.Events.UnityAction)null);
             row.SetTooltip(() => ItemTooltip.Build(Ctx, item));
         }

@@ -51,6 +51,9 @@ namespace Pawnshop.Core.Simulation
         public long TreasureProfit;
         public int Exposures;       // 卖赝品珍品败露（每次拘留 JailDays 天）
 
+        // ---- 每日事件 ----
+        public int IncidentsTriggered;
+
         public float WinRate => Runs > 0 ? (float)Wins / Runs : 0f;
         public float BankruptRate => Runs > 0 ? (float)Bankruptcies / Runs : 0f;
         public float AverageFinalMoney => FinalMoney.Count > 0 ? (float)FinalMoney.Average() : 0f;
@@ -93,6 +96,7 @@ namespace Pawnshop.Core.Simulation
                     if (e.Result.Outcome == HaggleOutcome.Left) report.Walkouts++;
                 });
                 session.Events.Subscribe<FakeExposedEvent>(e => report.Exposures++);
+                session.Events.Subscribe<IncidentStartedEvent>(e => report.IncidentsTriggered++);
 
                 PlayToEnd(session, strategy);
 
@@ -131,6 +135,13 @@ namespace Pawnshop.Core.Simulation
                 switch (session.Phase)
                 {
                     case DayPhase.Morning:
+                        if (session.ActiveIncident != null)
+                        {
+                            strategy.PlayIncident(session);
+                            // 策略没把事件处理完时一直选第一个，保证流程推进
+                            for (int guard = 0; guard < 64 && session.ActiveIncident != null; guard++)
+                                session.ChooseIncidentOption(0);
+                        }
                         strategy.PlayMorning(session);
                         session.OpenShop();
                         break;

@@ -82,6 +82,45 @@ namespace Pawnshop.Runtime
             }
         }
 
+        /// <summary>事件效果的文字说明（纯文本，不带颜色；界面和事件编辑器的试运行共用）。</summary>
+        public static string IncidentOutcome(IncidentOutcome o)
+        {
+            switch (o.Effect)
+            {
+                case IncidentEffect.Money:
+                    return o.Amount >= 0 ? $"资金 +{o.Amount}" : $"资金 {o.Amount}";
+                case IncidentEffect.MarketShock:
+                {
+                    int percent = (int)System.Math.Round((o.Value - 1f) * 100f);
+                    return $"{Category(o.Category)}类行情 {(percent >= 0 ? "+" : "")}{percent}%";
+                }
+                case IncidentEffect.GiveItem:
+                    if (o.Failed || o.Item == null) return "仓库满了，东西没地方放";
+                    return $"获得：{o.Item.Definition.DisplayName}" + (o.Item.IsAppraised ? "" : "（真伪不明）");
+                case IncidentEffect.LoseItem:
+                    if (o.Failed || o.Item == null) return $"好在仓库里没有{Category(o.Category)}类的货";
+                    return $"失去：{o.Item.Definition.DisplayName}";
+                case IncidentEffect.ExtraCustomers:
+                    return $"今天会多来 {o.Amount} 位顾客";
+                default:
+                    return o.Effect.ToString();
+            }
+        }
+
+        /// <summary>效果是好事还是坏事（决定显示颜色）：1 好、-1 坏、0 中性。</summary>
+        public static int IncidentOutcomeSign(IncidentOutcome o)
+        {
+            if (o.Failed) return o.Effect == IncidentEffect.LoseItem ? 1 : -1;
+            switch (o.Effect)
+            {
+                case IncidentEffect.Money: return System.Math.Sign(o.Amount);
+                case IncidentEffect.GiveItem:
+                case IncidentEffect.ExtraCustomers: return 1;
+                case IncidentEffect.LoseItem: return -1;
+                default: return 0; // 行情涨跌对玩家是好是坏取决于手里的货
+            }
+        }
+
         /// <summary>根据顾客情绪给出暗示，而不是直接暴露数值。</summary>
         public static string Mood(float mood)
         {

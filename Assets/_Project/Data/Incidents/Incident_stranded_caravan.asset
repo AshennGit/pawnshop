@@ -1,0 +1,149 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 514ec0a30e9e9ba4a9e0c7e7984f10a9, type: 3}
+  m_Name: Incident_stranded_caravan
+  m_EditorClassIdentifier: 
+  id: stranded_caravan
+  title: "\u843D\u96BE\u5546\u961F"
+  weight: 1
+  minDay: 2
+  maxDay: 0
+  oncePerRun: 0
+  nodes:
+  - Id: start
+    Type: 0
+    Speaker: 
+    Text: 
+    Condition: 0
+    Effect: 0
+    Category: 0
+    Value: 0
+    Amount: 0
+    ItemId: 
+    Appraised: 0
+    Outputs:
+    - Label: 
+      Target: ask
+  - Id: ask
+    Type: 1
+    Speaker: "\u5546\u961F\u9886\u961F"
+    Text: "\u6211\u4EEC\u7684\u8F66\u9677\u5728\u6C99\u5730\u91CC\u4E86\uFF0C\u6025\u9700\u73B0\u91D1\u4FEE\u8F66\u3002\u8FD9\u5757\u5BFC\u822A\u82AF\u7247
+      200 \u5356\u4F60\uFF0C\u6BD4\u5E02\u4EF7\u4FBF\u5B9C\u4E00\u5927\u622A\u3002"
+    Condition: 0
+    Effect: 0
+    Category: 0
+    Value: 0
+    Amount: 0
+    ItemId: 
+    Appraised: 0
+    Outputs:
+    - Label: "\u4E70\u4E0B\uFF08200\uFF09"
+      Target: check
+    - Label: "\u5A49\u62D2"
+      Target: end
+  - Id: check
+    Type: 2
+    Speaker: 
+    Text: 
+    Condition: 0
+    Effect: 0
+    Category: 0
+    Value: 200
+    Amount: 0
+    ItemId: 
+    Appraised: 0
+    Outputs:
+    - Label: "\u662F"
+      Target: pay
+    - Label: "\u5426"
+      Target: broke
+  - Id: pay
+    Type: 3
+    Speaker: 
+    Text: 
+    Condition: 0
+    Effect: 0
+    Category: 0
+    Value: 0
+    Amount: -200
+    ItemId: 
+    Appraised: 0
+    Outputs:
+    - Label: 
+      Target: give
+  - Id: give
+    Type: 3
+    Speaker: 
+    Text: 
+    Condition: 0
+    Effect: 2
+    Category: 0
+    Value: 0
+    Amount: 200
+    ItemId: nav_chip
+    Appraised: 0
+    Outputs:
+    - Label: 
+      Target: thanks
+  - Id: thanks
+    Type: 1
+    Speaker: "\u5546\u961F\u9886\u961F"
+    Text: "\u8C22\u4E86\u8001\u677F\uFF01\u4E1C\u897F\u4F60\u6536\u597D\uFF0C\u540E\u4F1A\u6709\u671F\u3002"
+    Condition: 0
+    Effect: 0
+    Category: 0
+    Value: 0
+    Amount: 0
+    ItemId: 
+    Appraised: 0
+    Outputs: []
+  - Id: broke
+    Type: 1
+    Speaker: 
+    Text: "\u4F60\u7FFB\u4E86\u7FFB\u94B1\u7BB1\uFF0C\u94B1\u4E0D\u591F\u3002\u9886\u961F\u53F9\u4E86\u53E3\u6C14\uFF0C\u8D70\u4E86\u3002"
+    Condition: 0
+    Effect: 0
+    Category: 0
+    Value: 0
+    Amount: 0
+    ItemId: 
+    Appraised: 0
+    Outputs: []
+  - Id: end
+    Type: 4
+    Speaker: 
+    Text: 
+    Condition: 0
+    Effect: 0
+    Category: 0
+    Value: 0
+    Amount: 0
+    ItemId: 
+    Appraised: 0
+    Outputs: []
+  layout:
+  - NodeId: start
+    Position: {x: 0, y: 0}
+  - NodeId: ask
+    Position: {x: 340, y: 0}
+  - NodeId: check
+    Position: {x: 680, y: 0}
+  - NodeId: pay
+    Position: {x: 1020, y: 0}
+  - NodeId: give
+    Position: {x: 1360, y: 0}
+  - NodeId: thanks
+    Position: {x: 1700, y: 0}
+  - NodeId: broke
+    Position: {x: 1020, y: 240}
+  - NodeId: end
+    Position: {x: 2040, y: 0}
