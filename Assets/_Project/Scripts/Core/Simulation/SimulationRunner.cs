@@ -45,6 +45,12 @@ namespace Pawnshop.Core.Simulation
         public int PurchasesClosed; // 从顾客收购
         public int Walkouts;        // 砍价砍跑了
 
+        // ---- 珍品 ----
+        public int TreasuresBought;
+        public int TreasuresSold;
+        public long TreasureProfit;
+        public int Exposures;       // 卖赝品珍品败露（每次拘留 JailDays 天）
+
         public float WinRate => Runs > 0 ? (float)Wins / Runs : 0f;
         public float BankruptRate => Runs > 0 ? (float)Bankruptcies / Runs : 0f;
         public float AverageFinalMoney => FinalMoney.Count > 0 ? (float)FinalMoney.Average() : 0f;
@@ -86,6 +92,7 @@ namespace Pawnshop.Core.Simulation
                 {
                     if (e.Result.Outcome == HaggleOutcome.Left) report.Walkouts++;
                 });
+                session.Events.Subscribe<FakeExposedEvent>(e => report.Exposures++);
 
                 PlayToEnd(session, strategy);
 
@@ -150,6 +157,12 @@ namespace Pawnshop.Core.Simulation
         {
             if (e.Customer.Intent == CustomerIntent.Buy) report.SalesClosed++;
             else report.PurchasesClosed++;
+
+            if (e.Item.IsTreasure)
+            {
+                if (e.Customer.Intent == CustomerIntent.Buy) { report.TreasuresSold++; report.TreasureProfit += e.Profit; }
+                else report.TreasuresBought++;
+            }
 
             if (!report.Items.TryGetValue(e.Item.Definition.Id, out var stats)) return;
 

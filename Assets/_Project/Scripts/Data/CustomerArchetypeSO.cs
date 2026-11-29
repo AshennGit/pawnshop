@@ -10,7 +10,12 @@ namespace Pawnshop.Data
     {
         [SerializeField] private string id;
         [SerializeField] private string displayName;
+        [Tooltip("一句话人设，显示在柜台上")]
+        [SerializeField, TextArea(1, 3)] private string description;
         [SerializeField] private Sprite portrait;
+
+        [Tooltip("阶级决定对珍品的反应：拾荒者看不出赝品珍品，其他阶级会识破；富豪为正品珍品出价更高（倍数在游戏规则里调）")]
+        [SerializeField] private SocialClass socialClass;
 
         [Header("出现")]
         [SerializeField, Min(0f)] private float spawnWeight = 1f;
@@ -28,7 +33,14 @@ namespace Pawnshop.Data
         [Tooltip("眼力：越高估价越准、越不容易被赝品骗")]
         [SerializeField, Range(0f, 1f)] private float expertise = 0.5f;
 
+        [Header("来卖东西时")]
+        [Tooltip("拿出珍品的概率。珍品目前只从商人手里流出")]
+        [SerializeField, Range(0f, 1f)] private float treasureOfferChance;
+        [Tooltip("赝品率 = 商品赝品率 × 该系数，黑市的货更不干净")]
+        [SerializeField, Range(0f, 3f)] private float fakeChanceFactor = 1f;
+
         public string Id => id;
+        public SocialClass Class => socialClass;
         public string DisplayName => displayName;
         public Sprite Portrait => portrait;
 
@@ -36,6 +48,8 @@ namespace Pawnshop.Data
         {
             Id = id,
             DisplayName = string.IsNullOrEmpty(displayName) ? name : displayName,
+            Description = description ?? "",
+            Class = socialClass,
             SpawnWeight = spawnWeight,
             BuyChance = buyChance,
             PreferredCategories = new List<ItemCategory>(preferredCategories),
@@ -46,6 +60,8 @@ namespace Pawnshop.Data
             PatienceMin = patienceMin,
             PatienceMax = patienceMax,
             Expertise = expertise,
+            TreasureOfferChance = treasureOfferChance,
+            FakeChanceFactor = fakeChanceFactor,
         };
 
 #if UNITY_EDITOR

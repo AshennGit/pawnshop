@@ -47,6 +47,13 @@ namespace Pawnshop.Core
         /// <summary>打烊时还没接待的顾客数。</summary>
         public int CustomersMissed { get; internal set; }
 
+        /// <summary>这一天在拘留所里度过（店没开，房租照交）。</summary>
+        public bool Jailed { get; internal set; }
+
+        /// <summary>当天卖赝品珍品败露时被没收的物品和识破它的顾客，否则为 null。</summary>
+        public ItemInstance ExposedItem { get; internal set; }
+        public Customer ExposedBy { get; internal set; }
+
         public int NetChange => EndMoney - StartMoney;
     }
 }

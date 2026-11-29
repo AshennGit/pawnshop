@@ -11,6 +11,8 @@ namespace Pawnshop.Runtime.UI
         [SerializeField] private Image portrait;
         [SerializeField] private TMP_Text customerNameText;
         [SerializeField] private TMP_Text intentText;
+        [Tooltip("一句话人设；旧版界面没有这个字段时，人设会接在意图文字后面")]
+        [SerializeField] private TMP_Text descriptionText;
         [SerializeField] private TMP_Text moodText;
 
         [Header("顾客来卖：物品卡")]
@@ -57,11 +59,20 @@ namespace Pawnshop.Runtime.UI
             set => priceInput.text = value;
         }
 
-        public void SetCustomer(string customerName, string intent, Color portraitColor)
+        public void SetCustomer(string customerName, string intent, string description, Color portraitColor)
         {
             customerNameText.text = customerName;
-            intentText.text = intent;
             portrait.color = portraitColor;
+
+            if (descriptionText != null)
+            {
+                intentText.text = intent;
+                descriptionText.text = description;
+            }
+            else
+            {
+                intentText.text = string.IsNullOrEmpty(description) ? intent : $"{intent}\n<size=80%>{description}</size>";
+            }
         }
 
         public void SetMood(string mood, Color color)

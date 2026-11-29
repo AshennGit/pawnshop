@@ -34,6 +34,9 @@ namespace Pawnshop.Core.Simulation
 
         public int MaxRounds = 4;
 
+        /// <summary>珍品最多鉴定几次，仍看不出真伪就放弃（不赌）。</summary>
+        public int TreasureAppraiseAttempts = 2;
+
         /// <summary>同一种商品最多囤几件（进货和收货都受限），避免资金压在卖不掉的库存上。</summary>
         public int MaxStockPerItem = 2;
 
@@ -53,7 +56,7 @@ namespace Pawnshop.Core.Simulation
             if (budget <= 0) return;
 
             var candidates = session.Content.Items
-                .Where(i => session.Market.GetMultiplier(i) <= MaxBuyMultiplier)
+                .Where(i => GameSession.IsSoldWholesale(i) && session.Market.GetMultiplier(i) <= MaxBuyMultiplier)
                 .OrderBy(i => session.Market.GetMultiplier(i))
                 .ToList();
 
@@ -87,7 +90,7 @@ namespace Pawnshop.Core.Simulation
         private void SellToCustomer(GameSession session, Customer customer)
         {
             var item = session.Inventory.Items
-                .Where(i => i.Definition.Category == customer.WantedCategory)
+                .Where(i => i.Definition.Category == customer.WantedCategory && !IsRiskySale(session, i, customer))
                 .OrderByDescending(i => i.GetKnownValue(session.Market))
                 .FirstOrDefault();
 
@@ -121,7 +124,17 @@ namespace Pawnshop.Core.Simulation
                 return;
             }
 
-            if (!item.IsAppraised && session.Market.GetPrice(item.Definition) >= AppraiseThreshold)
+            if (item.IsTreasure)
+            {
+                // 珍品：真伪不明绝不收，鉴定失败就再试，几次都看不出来就算了
+                for (int i = 0; i < TreasureAppraiseAttempts && !item.IsAppraised; i++)
+                {
+                    if (!session.CanAppraise(item)) break;
+                    session.Appraise(item);
+                }
+                if (!item.IsAppraised) { session.DismissCustomer(); return; }
+            }
+            else if (!item.IsAppraised && session.Market.GetPrice(item.Definition) >= AppraiseThreshold)
             {
                 session.Appraise(item);
             }
@@ -146,6 +159,11 @@ namespace Pawnshop.Core.Simulation
             if (haggle.CurrentCounter <= ceiling) session.AcceptCounter();
             EnsureDone(session, haggle);
         }
+
+        /// <summary>真伪不明或已知是赝品的珍品，不卖给能识破的阶级（会被拘留）。</summary>
+        private static bool IsRiskySale(GameSession session, ItemInstance item, Customer customer) =>
+            item.IsTreasure && (!item.IsAppraised || item.IsFake)
+            && session.Rules.FakeDetectChance(customer.Class) > 0f;
 
         /// <summary>如果这次砍价仍未结束（例如出价无效），就送走顾客，避免卡住。</summary>
         private static void EnsureDone(GameSession session, HaggleSession haggle)

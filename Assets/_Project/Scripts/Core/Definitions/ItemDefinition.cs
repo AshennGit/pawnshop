@@ -12,6 +12,9 @@ namespace Pawnshop.Core
     /// <summary>商品的静态定义（配置数据），运行时的具体物品见 <see cref="ItemInstance"/>。</summary>
     public sealed class ItemDefinition
     {
+        /// <summary>普通商品赝品的价值只有正品的这个比例。</summary>
+        public const float DefaultFakeValueFactor = 0.15f;
+
         public string Id { get; set; }
         public string DisplayName { get; set; }
         public ItemCategory Category { get; set; }
@@ -27,5 +30,21 @@ namespace Pawnshop.Core
 
         /// <summary>稀有度 1~5，越稀有顾客越少拿来卖。</summary>
         public int Rarity { get; set; } = 1;
+
+        /// <summary>
+        /// 珍品：批发市场不卖，只能从商人手里收；卖家和买家都按正品开价（真伪是隐藏标签），
+        /// 假货卖给能识破的阶级会败露并被拘留。
+        /// </summary>
+        public bool IsTreasure { get; set; }
+
+        /// <summary>赝品价值 = 正品市价 × 该系数。珍品可以设得很低，让真假价差达到好几倍。</summary>
+        public float FakeValueFactor { get; set; } = DefaultFakeValueFactor;
+
+        /// <summary>鉴定难度 0~1：每次鉴定的成功率 = 1 − 难度。失败只消耗时间，可以再试。</summary>
+        public float AppraiseDifficulty { get; set; }
+
+        /// <summary>赝品的参考价（按标准品质）。</summary>
+        public int FakeReferencePrice(Market market) =>
+            System.Math.Max(1, MathUtil.RoundToInt(market.GetPrice(this) * FakeValueFactor));
     }
 }

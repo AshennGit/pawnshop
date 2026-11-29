@@ -34,7 +34,21 @@ namespace Pawnshop.Editor.Tools
         [MenuItem("Pawnshop/生成示例数据", priority = 1)]
         private static void GenerateSampleDataMenu() => GenerateSampleData();
 
-        public static GameDatabaseSO GenerateSampleData()
+        [MenuItem("Pawnshop/用示例数据覆盖现有资源", priority = 3)]
+        private static void OverwriteSampleDataMenu()
+        {
+            if (!EditorUtility.DisplayDialog("覆盖示例数据",
+                    "会把 Data/Items 和 Data/Customers 下同名资源的数值全部改回 SampleContent 里的值（图标、描述文本等不受影响），" +
+                    "并把缺失的商品和顾客加进游戏数据库。\n\n手动调过的数值会丢失，确定吗？", "覆盖", "取消"))
+                return;
+            GenerateSampleData(overwrite: true);
+        }
+
+        /// <summary>
+        /// 生成示例数据。已存在的资源默认不改（保护策划调过的数值），overwrite = true 时用 SampleContent 的值覆盖；
+        /// 两种情况下都会把数据库里缺失的示例商品 / 顾客补进去（不删除已有条目）。
+        /// </summary>
+        public static GameDatabaseSO GenerateSampleData(bool overwrite = false)
         {
             EnsureFolder(ItemFolder);
             EnsureFolder(CustomerFolder);
@@ -42,7 +56,7 @@ namespace Pawnshop.Editor.Tools
             var itemAssets = new List<ItemDefinitionSO>();
             foreach (var def in SampleContent.CreateItems())
             {
-                itemAssets.Add(LoadOrCreate<ItemDefinitionSO>($"{ItemFolder}/Item_{def.Id}.asset", so =>
+                itemAssets.Add(CreateOrUpdate<ItemDefinitionSO>($"{ItemFolder}/Item_{def.Id}.asset", overwrite, so =>
                 {
                     so.FindProperty("id").stringValue = def.Id;
                     so.FindProperty("displayName").stringValue = def.DisplayName;
@@ -51,16 +65,23 @@ namespace Pawnshop.Editor.Tools
                     so.FindProperty("volatility").floatValue = def.Volatility;
                     so.FindProperty("fakeChance").floatValue = def.FakeChance;
                     so.FindProperty("rarity").intValue = def.Rarity;
+                    so.FindProperty("isTreasure").boolValue = def.IsTreasure;
+                    so.FindProperty("fakeValueFactor").floatValue = def.FakeValueFactor;
+                    so.FindProperty("appraiseDifficulty").floatValue = def.AppraiseDifficulty;
                 }));
             }
 
             var customerAssets = new List<CustomerArchetypeSO>();
             foreach (var a in SampleContent.CreateArchetypes())
             {
-                customerAssets.Add(LoadOrCreate<CustomerArchetypeSO>($"{CustomerFolder}/Customer_{a.Id}.asset", so =>
+                customerAssets.Add(CreateOrUpdate<CustomerArchetypeSO>($"{CustomerFolder}/Customer_{a.Id}.asset", overwrite, so =>
                 {
                     so.FindProperty("id").stringValue = a.Id;
                     so.FindProperty("displayName").stringValue = a.DisplayName;
+                    so.FindProperty("description").stringValue = a.Description;
+                    so.FindProperty("socialClass").enumValueIndex = (int)a.Class;
+                    so.FindProperty("treasureOfferChance").floatValue = a.TreasureOfferChance;
+                    so.FindProperty("fakeChanceFactor").floatValue = a.FakeChanceFactor;
                     so.FindProperty("spawnWeight").floatValue = a.SpawnWeight;
                     so.FindProperty("buyChance").floatValue = a.BuyChance;
                     var categories = so.FindProperty("preferredCategories");
@@ -79,16 +100,35 @@ namespace Pawnshop.Editor.Tools
 
             int iconsAssigned = AssignMissingIcons(itemAssets);
 
-            var database = LoadOrCreate<GameDatabaseSO>(DatabasePath, so =>
-            {
-                FillObjectList(so.FindProperty("items"), itemAssets);
-                FillObjectList(so.FindProperty("archetypes"), customerAssets);
-            });
+            var database = CreateOrUpdate<GameDatabaseSO>(DatabasePath, false, so => { });
+            var dbSo = new SerializedObject(database);
+            int added = AppendMissing(dbSo.FindProperty("items"), itemAssets)
+                        + AppendMissing(dbSo.FindProperty("archetypes"), customerAssets);
+            dbSo.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(database);
 
             AssetDatabase.SaveAssets();
             EditorGUIUtility.PingObject(database);
-            Debug.Log($"示例数据就绪：{itemAssets.Count} 个商品（新挂图标 {iconsAssigned} 个）、{customerAssets.Count} 个顾客模板 → {DatabasePath}", database);
+            Debug.Log($"示例数据就绪{(overwrite ? "（已覆盖数值）" : "")}：{itemAssets.Count} 个商品（新挂图标 {iconsAssigned} 个）、" +
+                      $"{customerAssets.Count} 个顾客模板，数据库新增 {added} 条 → {DatabasePath}", database);
             return database;
+        }
+
+        /// <summary>把列表里还没有的对象追加进去，返回追加的数量。</summary>
+        private static int AppendMissing<T>(SerializedProperty list, IReadOnlyList<T> objects) where T : Object
+        {
+            var existing = new HashSet<Object>();
+            for (int i = 0; i < list.arraySize; i++) existing.Add(list.GetArrayElementAtIndex(i).objectReferenceValue);
+
+            int added = 0;
+            foreach (var obj in objects)
+            {
+                if (existing.Contains(obj)) continue;
+                list.arraySize++;
+                list.GetArrayElementAtIndex(list.arraySize - 1).objectReferenceValue = obj;
+                added++;
+            }
+            return added;
         }
 
         /// <summary>按约定路径 Art/Items/item_&lt;Id&gt;.png 给还没有图标的商品挂上图标（不覆盖手动指定的）。</summary>
@@ -142,26 +182,26 @@ namespace Pawnshop.Editor.Tools
             Debug.Log("调试场景已搭好：保存场景后点 Play 即可试玩。", bootstrap);
         }
 
-        /// <summary>资源已存在则直接加载（不覆盖策划改过的数值），否则创建并用 init 初始化。</summary>
-        private static T LoadOrCreate<T>(string path, System.Action<SerializedObject> init) where T : ScriptableObject
+        /// <summary>
+        /// 资源不存在则创建并用 init 初始化；已存在时默认直接加载（不覆盖策划改过的数值），
+        /// overwrite = true 时在原资源上重新执行 init（GUID 不变，其他资源对它的引用不会断）。
+        /// </summary>
+        private static T CreateOrUpdate<T>(string path, bool overwrite, System.Action<SerializedObject> init) where T : ScriptableObject
         {
-            var existing = AssetDatabase.LoadAssetAtPath<T>(path);
-            if (existing != null) return existing;
+            var asset = AssetDatabase.LoadAssetAtPath<T>(path);
+            if (asset != null && !overwrite) return asset;
 
-            var asset = ScriptableObject.CreateInstance<T>();
-            AssetDatabase.CreateAsset(asset, path);
+            if (asset == null)
+            {
+                asset = ScriptableObject.CreateInstance<T>();
+                AssetDatabase.CreateAsset(asset, path);
+            }
 
             var so = new SerializedObject(asset);
             init(so);
             so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(asset);
             return asset;
-        }
-
-        private static void FillObjectList<T>(SerializedProperty list, IReadOnlyList<T> objects) where T : Object
-        {
-            list.arraySize = objects.Count;
-            for (int i = 0; i < objects.Count; i++)
-                list.GetArrayElementAtIndex(i).objectReferenceValue = objects[i];
         }
 
         internal static void EnsureFolder(string path)

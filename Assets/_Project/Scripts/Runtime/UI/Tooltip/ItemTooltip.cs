@@ -29,7 +29,9 @@ namespace Pawnshop.Runtime.UI
                 if (item.IsFake)
                 {
                     Line(sb, "真伪", Colored("赝品", UIColors.Danger));
-                    footer = $"赝品只值正品的 {ItemInstance.FakeValueFactor:0%}，能出手就尽快出手吧。";
+                    footer = item.IsTreasure
+                        ? "赝品珍品：拾荒者看不出来，卖给商人、公务人员或富豪会当场败露，被拘留。"
+                        : $"赝品只值正品的 {def.FakeValueFactor:0%}，能出手就尽快出手吧。";
                 }
                 else
                 {
@@ -47,8 +49,16 @@ namespace Pawnshop.Runtime.UI
                 Line(sb, "真伪", Colored("未知", UIColors.Dim));
                 Line(sb, "品质", Colored("未知", UIColors.Dim));
                 Line(sb, "估值", $"约 {price}" + Colored("（按标准品估算）", UIColors.Dim));
-                footer = "未鉴定：实际价值可能和估值相差很大。";
-                if (def.FakeChance >= 0.2f) footer += "这类货赝品不少，小心。";
+                if (item.IsTreasure)
+                {
+                    Line(sb, "赝品约", Colored(def.FakeReferencePrice(market).ToString(), UIColors.Danger));
+                    footer = "珍品的真伪是隐藏标签，鉴定成功才会揭晓，鉴定也可能失手。卖给拾荒者以外的人前最好先验明正身。";
+                }
+                else
+                {
+                    footer = "未鉴定：实际价值可能和估值相差很大。";
+                    if (def.FakeChance >= 0.2f) footer += "这类货赝品不少，小心。";
+                }
             }
 
             Line(sb, "行情", Volatility(def.Volatility), last: true);
@@ -59,7 +69,8 @@ namespace Pawnshop.Runtime.UI
                 IconColor = UIContext.ItemColor(def),
                 Title = def.DisplayName,
                 TitleColor = UIContext.ItemColor(def),
-                Subtitle = $"{DisplayText.Category(def.Category)}类　{Stars(def.Rarity)}",
+                Subtitle = $"{DisplayText.Category(def.Category)}类　{Stars(def.Rarity)}" +
+                           (def.IsTreasure ? $"　{Colored("珍品", UIColors.Rare)}" : ""),
                 Body = sb.ToString(),
                 Footer = footer,
             };

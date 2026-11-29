@@ -8,9 +8,6 @@ namespace Pawnshop.Core
     /// </summary>
     public sealed class ItemInstance
     {
-        /// <summary>赝品的价值只有正品的这个比例。</summary>
-        public const float FakeValueFactor = 0.15f;
-
         public int InstanceId { get; }
         public ItemDefinition Definition { get; }
 
@@ -19,6 +16,11 @@ namespace Pawnshop.Core
 
         public bool IsFake { get; }
         public bool IsAppraised { get; internal set; }
+
+        /// <summary>鉴定失败的次数（珍品等难鉴定的物品可能失败，失败只消耗时间）。</summary>
+        public int FailedAppraisals { get; internal set; }
+
+        public bool IsTreasure => Definition.IsTreasure;
 
         /// <summary>入手成本，用于计算利润。</summary>
         public int CostBasis { get; internal set; }
@@ -33,7 +35,7 @@ namespace Pawnshop.Core
             CostBasis = costBasis;
         }
 
-        public float ValueFactor => IsFake ? FakeValueFactor : Quality;
+        public float ValueFactor => IsFake ? Definition.FakeValueFactor : Quality;
 
         /// <summary>真实价值（上帝视角，供顾客 AI、结算和测试使用）。</summary>
         public int GetTrueValue(Market market) =>
@@ -50,12 +52,41 @@ namespace Pawnshop.Core
     {
         private int _nextId = 1;
 
+        /// <summary>下一件物品的编号（存档用，保证读档后新物品的编号不和旧的冲突）。</summary>
+        public int NextId
+        {
+            get => _nextId;
+            set => _nextId = Math.Max(1, value);
+        }
+
+        public ItemSnapshot ToSnapshot(ItemInstance item) => new ItemSnapshot
+        {
+            InstanceId = item.InstanceId,
+            ItemId = item.Definition.Id,
+            Quality = item.Quality,
+            IsFake = item.IsFake,
+            IsAppraised = item.IsAppraised,
+            FailedAppraisals = item.FailedAppraisals,
+            CostBasis = item.CostBasis,
+        };
+
+        public ItemInstance FromSnapshot(ItemSnapshot s, GameContent content)
+        {
+            var def = content.FindItem(s.ItemId)
+                      ?? throw new SnapshotException($"存档里的物品「{s.ItemId}」在当前游戏数据里不存在（可能被删除或改了 Id）");
+            return new ItemInstance(s.InstanceId, def, s.Quality, s.IsFake, s.IsAppraised, s.CostBasis)
+            {
+                FailedAppraisals = s.FailedAppraisals,
+            };
+        }
+
         /// <summary>批发货：保证是正品、品质稳定，进货时视为已鉴定。</summary>
         public ItemInstance CreateWholesale(ItemDefinition def, IRandom rng, int cost) =>
             new ItemInstance(_nextId++, def, rng.Range(0.9f, 1.1f), isFake: false, isAppraised: true, costBasis: cost);
 
-        /// <summary>顾客拿来卖的二手货：品质浮动大，可能是赝品，需要鉴定。</summary>
-        public ItemInstance CreateSecondHand(ItemDefinition def, IRandom rng) =>
-            new ItemInstance(_nextId++, def, rng.Range(0.6f, 1.25f), rng.Chance(def.FakeChance), isAppraised: false, costBasis: 0);
+        /// <summary>顾客拿来卖的二手货：品质浮动大，可能是赝品，需要鉴定。fakeChanceFactor 由卖家决定（黑市的货更不干净）。</summary>
+        public ItemInstance CreateSecondHand(ItemDefinition def, IRandom rng, float fakeChanceFactor = 1f) =>
+            new ItemInstance(_nextId++, def, rng.Range(0.6f, 1.25f), rng.Chance(MathUtil.Clamp01(def.FakeChance * fakeChanceFactor)),
+                isAppraised: false, costBasis: 0);
     }
 }

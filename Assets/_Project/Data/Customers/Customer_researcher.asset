@@ -14,7 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   id: researcher
   displayName: "\u7814\u7A76\u5458"
+  description: "\u8FB9\u5883\u7814\u7A76\u6240\u7684\u4EBA\uFF0C\u62A5\u9500\u5355\u4E0A\u8981\u5199\u6E05\u6BCF\u4E00\u5206\u94B1"
   portrait: {fileID: 0}
+  socialClass: 2
   spawnWeight: 0.6
   buyChance: 0.6
   preferredCategories: 0200000004000000
@@ -25,3 +27,5 @@ MonoBehaviour:
   patienceMin: 0.6
   patienceMax: 1
   expertise: 0.9
+  treasureOfferChance: 0
+  fakeChanceFactor: 1

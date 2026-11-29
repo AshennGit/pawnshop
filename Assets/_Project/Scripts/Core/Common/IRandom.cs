@@ -21,26 +21,63 @@ namespace Pawnshop.Core
         float Gaussian(float mean, float stdDev);
     }
 
+    /// <summary>
+    /// 可存档的伪随机数生成器（xorshift64*，种子用 SplitMix64 打散）。
+    /// 不用 System.Random 是因为它的内部状态无法读出 / 写回，存档后就没法让「读档后的随机序列」和不退出时一模一样。
+    /// 整个状态只有一个 64 位整数，见 <see cref="State"/>。
+    /// </summary>
     public sealed class SeededRandom : IRandom
     {
-        private readonly Random _random;
+        private ulong _state;
 
         public SeededRandom(int seed)
         {
-            _random = new Random(seed);
+            ulong z = unchecked((ulong)(uint)seed + 0x9E3779B97F4A7C15UL);
+            z = unchecked((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL);
+            z = unchecked((z ^ (z >> 27)) * 0x94D049BB133111EBUL);
+            z ^= z >> 31;
+            _state = z != 0 ? z : 0x9E3779B97F4A7C15UL;
         }
 
-        public float Value() => (float)_random.NextDouble();
+        /// <summary>完整的内部状态，存档时读出，读档时写回。</summary>
+        public long State
+        {
+            get => unchecked((long)_state);
+            set => _state = value != 0 ? unchecked((ulong)value) : 0x9E3779B97F4A7C15UL; // 全 0 是 xorshift 的死状态
+        }
 
-        public int Range(int minInclusive, int maxExclusive) => _random.Next(minInclusive, maxExclusive);
+        private ulong NextULong()
+        {
+            ulong x = _state;
+            x ^= x >> 12;
+            x ^= x << 25;
+            x ^= x >> 27;
+            _state = x;
+            return unchecked(x * 0x2545F4914F6CDD1DUL);
+        }
+
+        /// <summary>[0, 1)，53 位精度。</summary>
+        private double NextDouble() => (NextULong() >> 11) * (1.0 / (1UL << 53));
+
+        public float Value()
+        {
+            float v = (float)NextDouble();
+            return v < 1f ? v : 0.99999994f; // double 很接近 1 时转 float 会舍入成 1
+        }
+
+        public int Range(int minInclusive, int maxExclusive)
+        {
+            if (maxExclusive <= minInclusive) return minInclusive;
+            return minInclusive + (int)(NextDouble() * ((long)maxExclusive - minInclusive));
+        }
 
         public float Range(float min, float max) => min + (max - min) * Value();
 
         public float Gaussian(float mean, float stdDev)
         {
             // Box-Muller 变换
-            double u1 = 1.0 - _random.NextDouble();
-            double u2 = _random.NextDouble();
+            double u1 = 1.0 - NextDouble();
+            double u2 = NextDouble();
             double z = Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Sin(2.0 * Math.PI * u2);
             return mean + stdDev * (float)z;
         }

@@ -22,12 +22,21 @@ namespace Pawnshop.Data
         [SerializeField, Range(0f, 1f)] private float fakeChance;
         [SerializeField, Range(1, 5)] private int rarity = 1;
 
+        [Header("珍品与鉴定")]
+        [Tooltip("珍品：批发市场不卖，只能从商人手里收；真伪是隐藏标签，假货卖给拾荒者以外的阶级会败露并被拘留")]
+        [SerializeField] private bool isTreasure;
+        [Tooltip("赝品价值 = 正品市价 × 该系数。珍品可以设低一些，让真假价差达到好几倍")]
+        [SerializeField, Range(0.01f, 1f)] private float fakeValueFactor = ItemDefinition.DefaultFakeValueFactor;
+        [Tooltip("鉴定难度：每次鉴定的成功率 = 1 − 难度。失败只消耗时间，可以再试")]
+        [SerializeField, Range(0f, 0.9f)] private float appraiseDifficulty;
+
         public string Id => id;
         public string DisplayName => displayName;
         public string Description => description;
         public Sprite Icon => icon;
         public ItemCategory Category => category;
         public int BasePrice => basePrice;
+        public bool IsTreasure => isTreasure;
 
         public ItemDefinition ToDefinition() => new ItemDefinition
         {
@@ -38,6 +47,9 @@ namespace Pawnshop.Data
             Volatility = volatility,
             FakeChance = fakeChance,
             Rarity = rarity,
+            IsTreasure = isTreasure,
+            FakeValueFactor = fakeValueFactor,
+            AppraiseDifficulty = appraiseDifficulty,
         };
 
 #if UNITY_EDITOR

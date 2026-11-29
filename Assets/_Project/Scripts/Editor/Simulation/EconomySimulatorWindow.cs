@@ -128,6 +128,9 @@ namespace Pawnshop.Editor.Simulation
             EditorGUILayout.LabelField(
                 $"每局平均：接待 {r.CustomersServed / perRun:0.0} 人，卖出 {r.SalesClosed / perRun:0.0} 单，" +
                 $"收购 {r.PurchasesClosed / perRun:0.0} 单，砍跑 {r.Walkouts / perRun:0.0} 人");
+            EditorGUILayout.LabelField(
+                $"珍品：每局收 {r.TreasuresBought / perRun:0.00} 件、卖 {r.TreasuresSold / perRun:0.00} 件，" +
+                $"珍品利润 {r.TreasureProfit / perRun:0}，败露拘留 {r.Exposures / perRun:0.00} 次");
 
             if (rules != null && r.WinRate > 0.8f)
                 EditorGUILayout.HelpBox("基线 AI 通关率过高，游戏可能太简单。", MessageType.Warning);

@@ -15,6 +15,10 @@ namespace Pawnshop.Runtime.UI
         [SerializeField] private GameObject timeGroup;
         [SerializeField] private RectTransform timeFill;
         [SerializeField] private TMP_Text timeText;
+        [Tooltip("回主菜单（两步确认）；旧版界面没有这个按钮")]
+        [SerializeField] private ConfirmButton menuButton;
+
+        public ConfirmButton MenuButton => menuButton;
 
         [Tooltip("资金数字滚动到目标值所需时间（秒）")]
         [SerializeField] private float moneyRollDuration = 0.5f;

@@ -13,6 +13,7 @@ namespace Pawnshop.Runtime.UI
             Listen<MoneyChangedEvent>(e => _view.SetMoney(e.NewValue, animate: true));
             Listen<TimeChangedEvent>(e => _view.SetTime(e.MinutesLeft, e.MinutesPerDay));
             Listen<InventoryChangedEvent>(_ => _view.SetInventory(Session.Inventory.Count, Session.Inventory.Capacity));
+            OnConfirm(_view.MenuButton, Ctx.ReturnToMenu);
             Refresh(false);
         }
 

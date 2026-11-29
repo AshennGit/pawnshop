@@ -37,7 +37,9 @@ namespace Pawnshop.Runtime.Debugging
 
         private void OnEnable()
         {
-            if (bootstrap != null) bootstrap.SessionStarted += Bind;
+            if (bootstrap == null) return;
+            bootstrap.SessionStarted += Bind;
+            bootstrap.SessionEnded += Unbind;
         }
 
         private void Start()
@@ -47,7 +49,11 @@ namespace Pawnshop.Runtime.Debugging
 
         private void OnDisable()
         {
-            if (bootstrap != null) bootstrap.SessionStarted -= Bind;
+            if (bootstrap != null)
+            {
+                bootstrap.SessionStarted -= Bind;
+                bootstrap.SessionEnded -= Unbind;
+            }
             Unbind();
         }
 
@@ -135,7 +141,8 @@ namespace Pawnshop.Runtime.Debugging
 
             if (_session == null)
             {
-                GUI.Label(new Rect(20, 20, width - 40, 60), "没有进行中的对局：检查 GameBootstrap 是否指定了 GameDatabase（看 Console 报错）。");
+                GUI.Label(new Rect(20, 20, width - 40, 60), "没有进行中的对局（在主菜单，或 GameBootstrap 没有指定 GameDatabase，看 Console）。");
+                if (bootstrap != null && GUI.Button(new Rect(20, 80, 240, 40), "开始新游戏")) bootstrap.StartNewGame();
                 return;
             }
 
@@ -334,7 +341,7 @@ namespace Pawnshop.Runtime.Debugging
             GUILayout.Label(DisplayText.Result(_session.Result));
             GUILayout.Label($"最终资金 {_session.Money}（目标 {_session.Rules.TargetMoney}）");
             GUILayout.Space(10);
-            if (GUILayout.Button("重新开始", GUILayout.Height(36))) Defer(bootstrap.StartNewGame);
+            if (GUILayout.Button("重新开始", GUILayout.Height(36))) Defer(() => bootstrap.StartNewGame());
         }
 
         private void DrawInventory()

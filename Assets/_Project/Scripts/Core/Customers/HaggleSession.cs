@@ -8,6 +8,7 @@ namespace Pawnshop.Core
         Countered, // 顾客还价
         Left,      // 顾客没耐心走了
         Invalid,   // 出价无效（钱不够、谈判已结束等），不消耗回合
+        Exposed,   // 谈拢了，但对方验货时识破了赝品珍品：货被没收，玩家被拘留
     }
 
     public readonly struct HaggleResult
@@ -35,6 +36,9 @@ namespace Pawnshop.Core
     ///   顾客来买：出价 ≤ 心理价 即成交；心理价 = min(预算, 感知价值 × (1.15 + 0.4×急切 − 0.2×贪婪))
     ///   顾客来卖：出价 ≥ 心理价 即成交；心理价 = 感知价值 × (0.75 − 0.3×急切 + 0.2×贪婪)
     /// 未成交时按「出价离谱程度」扣耐心，并让还价从开口价（Anchor）逐步向心理价让步。
+    ///
+    /// 珍品例外：真伪是隐藏标签，谈价时双方都按正品估价（卖家不会自曝赝品，买家要到验货时才细看）；
+    /// 买家心理价再乘上所属阶级的珍品倍数（<see cref="GameRules.TreasureAppetite"/>）。是否败露由 GameSession 在成交时判定。
     /// </summary>
     public sealed class HaggleSession
     {
@@ -59,7 +63,7 @@ namespace Pawnshop.Core
         public float Mood => MathUtil.Clamp01(Patience / _initialPatience);
         public bool IsFinished { get; private set; }
 
-        internal HaggleSession(Customer customer, ItemInstance item, Market market, IRandom rng)
+        internal HaggleSession(Customer customer, ItemInstance item, Market market, GameRules rules, IRandom rng)
         {
             Customer = customer ?? throw new ArgumentNullException(nameof(customer));
             Item = item ?? throw new ArgumentNullException(nameof(item));
@@ -68,6 +72,7 @@ namespace Pawnshop.Core
             float reservation, anchor;
             if (CustomerIsBuying)
             {
+                if (item.IsTreasure && rules != null) perceived *= rules.TreasureAppetite(customer.Class);
                 reservation = Math.Min(customer.Budget, perceived * (1.15f + 0.4f * customer.Urgency - 0.2f * customer.Greed));
                 anchor = reservation * (0.65f - 0.15f * customer.Greed);
             }
@@ -86,8 +91,17 @@ namespace Pawnshop.Core
         /// <summary>顾客对物品价值的判断：眼力越差误差越大，且可能把赝品当正品。</summary>
         private static float PerceiveValue(Customer customer, ItemInstance item, Market market, IRandom rng)
         {
-            bool fooledByFake = item.IsFake && !rng.Chance(customer.Expertise);
-            float valueFactor = fooledByFake ? 1f : item.ValueFactor;
+            float valueFactor;
+            if (item.IsTreasure)
+            {
+                // 珍品：赝品也按「同品质的正品」开价，价格本身不透露真伪
+                valueFactor = item.Quality;
+            }
+            else
+            {
+                bool fooledByFake = item.IsFake && !rng.Chance(customer.Expertise);
+                valueFactor = fooledByFake ? 1f : item.ValueFactor;
+            }
             float noise = MathUtil.Clamp(1f + rng.Gaussian(0f, 0.2f * (1f - customer.Expertise)), 0.5f, 1.5f);
             return Math.Max(1f, market.GetPrice(item.Definition) * valueFactor * noise);
         }

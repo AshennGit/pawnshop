@@ -13,6 +13,19 @@ namespace Pawnshop.Runtime.UI
         public static readonly Color Danger = Hex(0xE85A4F);
         public static readonly Color Positive = Hex(0x6EDC8C);
         public static readonly Color DarkText = Hex(0x0F191E);
+        public static readonly Color Rare = Hex(0xC792EA);      // 紫：珍品、富豪
+
+        /// <summary>阶级配色：拾荒者灰、商人琥珀、公务人员青、富豪紫。</summary>
+        public static Color ForClass(Pawnshop.Core.SocialClass socialClass)
+        {
+            switch (socialClass)
+            {
+                case Pawnshop.Core.SocialClass.Merchant: return Accent;
+                case Pawnshop.Core.SocialClass.Official: return Primary;
+                case Pawnshop.Core.SocialClass.Tycoon: return Rare;
+                default: return Neutral;
+            }
+        }
 
         // 中文习惯：涨红跌绿
         public static Color PriceUp => Danger;

@@ -57,6 +57,33 @@ namespace Pawnshop.Core
             }
         }
 
+        // ---- 存档 ----
+
+        internal IEnumerable<MarketSnapshot> CreateSnapshot()
+        {
+            foreach (var item in _content.Items)
+            {
+                yield return new MarketSnapshot
+                {
+                    ItemId = item.Id,
+                    Multiplier = GetMultiplier(item),
+                    Yesterday = _yesterday.TryGetValue(item.Id, out var y) ? y : 1f,
+                };
+            }
+        }
+
+        /// <summary>写回行情。存档里没有的商品（新加的）保持 1，存档里多出来的（已删除的）忽略。</summary>
+        internal void Restore(IEnumerable<MarketSnapshot> entries)
+        {
+            if (entries == null) return;
+            foreach (var e in entries)
+            {
+                if (e == null || e.ItemId == null || !_multipliers.ContainsKey(e.ItemId)) continue;
+                _multipliers[e.ItemId] = MathUtil.Clamp(e.Multiplier, MinMultiplier, MaxMultiplier);
+                _yesterday[e.ItemId] = MathUtil.Clamp(e.Yesterday, MinMultiplier, MaxMultiplier);
+            }
+        }
+
         /// <summary>对某类商品施加行情冲击，factor = 1.3 表示涨 30%。</summary>
         public void ApplyShock(ItemCategory category, float factor)
         {

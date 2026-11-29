@@ -21,7 +21,8 @@ namespace Pawnshop.Runtime.UI
         {
             if (Session.Phase != DayPhase.Morning) return;
 
-            var items = Session.Content.Items;
+            // 珍品不走批发，只能从商人手里收
+            var items = Session.Content.Items.Where(GameSession.IsSoldWholesale).ToList();
             var market = Session.Market;
             _view.Rows.SetCount(items.Count);
 

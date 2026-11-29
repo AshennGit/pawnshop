@@ -15,18 +15,19 @@ namespace Pawnshop.Runtime.UI
         private readonly Sprite[] _categoryIcons;
         private readonly Dictionary<string, Sprite> _iconCache = new Dictionary<string, Sprite>();
 
-        public UIContext(GameSession session, GameDatabaseSO database, Sprite[] categoryIcons, Action<string> log, Action restart)
+        public UIContext(GameSession session, GameDatabaseSO database, Sprite[] categoryIcons, Action<string> log, Action returnToMenu)
         {
             Session = session;
             _database = database;
             _categoryIcons = categoryIcons;
             Log = log;
-            Restart = restart;
+            ReturnToMenu = returnToMenu;
         }
 
         public GameSession Session { get; }
         public Action<string> Log { get; }
-        public Action Restart { get; }
+        /// <summary>放弃当前对局回主菜单（进度保留到上次自动存档）。</summary>
+        public Action ReturnToMenu { get; }
 
         public Sprite ItemIcon(ItemDefinition item)
         {
@@ -49,9 +50,9 @@ namespace Pawnshop.Runtime.UI
             return _categoryIcons != null && index < _categoryIcons.Length ? _categoryIcons[index] : null;
         }
 
-        /// <summary>古物用琥珀色，其他用青色。</summary>
+        /// <summary>珍品用紫色，古物用琥珀色，其他用青色。</summary>
         public static Color ItemColor(ItemDefinition item) =>
-            item.Category == ItemCategory.Relic ? UIColors.Accent : UIColors.Primary;
+            item.IsTreasure ? UIColors.Rare : (item.Category == ItemCategory.Relic ? UIColors.Accent : UIColors.Primary);
     }
 
     /// <summary>
@@ -80,6 +81,14 @@ namespace Pawnshop.Runtime.UI
         {
             button.onClick.AddListener(action);
             _cleanup.Add(() => button.onClick.RemoveListener(action));
+        }
+
+        /// <summary>两步确认按钮：确认后执行 action，Dispose 时解除。button 为 null（旧版界面）时忽略。</summary>
+        protected void OnConfirm(ConfirmButton button, Action action)
+        {
+            if (button == null) return;
+            button.SetOnConfirmed(action);
+            _cleanup.Add(() => button.SetOnConfirmed(null));
         }
 
         public virtual void Dispose()

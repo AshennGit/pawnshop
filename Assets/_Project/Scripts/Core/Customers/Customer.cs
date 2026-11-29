@@ -26,5 +26,8 @@ namespace Pawnshop.Core
         public float Expertise { get; internal set; }
 
         public string DisplayName => Archetype.DisplayName;
+
+        /// <summary>阶级是公开信息（看穿着就知道），玩家据此判断能不能把来路不明的珍品卖给他。</summary>
+        public SocialClass Class => Archetype.Class;
     }
 }

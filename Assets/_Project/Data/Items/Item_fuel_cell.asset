@@ -21,3 +21,6 @@ MonoBehaviour:
   volatility: 0.12
   fakeChance: 0.05
   rarity: 2
+  isTreasure: 0
+  fakeValueFactor: 0.15
+  appraiseDifficulty: 0

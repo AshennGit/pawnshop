@@ -25,6 +25,15 @@ MonoBehaviour:
     ServeBaseMinutes: 10
     HaggleRoundMinutes: 10
     AppraiseMinutes: 30
+    JailDays: 3
+    ScavengerFakeDetectChance: 0
+    MerchantFakeDetectChance: 1
+    OfficialFakeDetectChance: 1
+    TycoonFakeDetectChance: 1
+    ScavengerTreasureAppetite: 1
+    MerchantTreasureAppetite: 0.85
+    OfficialTreasureAppetite: 1
+    TycoonTreasureAppetite: 1.3
   items:
   - {fileID: 11400000, guid: 59a16806b581ad146abe47758b339b5f, type: 2}
   - {fileID: 11400000, guid: 39a7a83e5224c7c4ea3657ae7b825b53, type: 2}
@@ -38,9 +47,22 @@ MonoBehaviour:
   - {fileID: 11400000, guid: c8f2cb893d02096418a75201672bd335, type: 2}
   - {fileID: 11400000, guid: 6942d6de012dec942a97eeb94a9d0107, type: 2}
   - {fileID: 11400000, guid: 9192bff0a4418344e86851cfe6af1983, type: 2}
+  - {fileID: 11400000, guid: d91c097c21176fd47a705697be493824, type: 2}
+  - {fileID: 11400000, guid: fcdeaffb13a36d84ab6763838453d7db, type: 2}
+  - {fileID: 11400000, guid: 0b19035d64153934c8fee49e09cb411d, type: 2}
+  - {fileID: 11400000, guid: 233980d4776b8ac429390c9c163d2fa4, type: 2}
+  - {fileID: 11400000, guid: fb1250e85fe5ea74ca954d4a409f13bc, type: 2}
+  - {fileID: 11400000, guid: 7bf3be5c644750d449ca1f5a0de6461b, type: 2}
   archetypes:
   - {fileID: 11400000, guid: 2e37221ad9e4ffe4183bb967dcaa44af, type: 2}
   - {fileID: 11400000, guid: 93ccdbecf95c12f48a58f969e52310e7, type: 2}
   - {fileID: 11400000, guid: 5a34f13e49994794b89904259386daea, type: 2}
   - {fileID: 11400000, guid: 11a32869f33e6c04fbc099f746a8a239, type: 2}
   - {fileID: 11400000, guid: 4d54fe99259336348ab8dcc1f079b313, type: 2}
+  - {fileID: 11400000, guid: 1fc040b8736be0e4e89478634edac53b, type: 2}
+  - {fileID: 11400000, guid: 6ba3004cd5b1f8e4e86c8bb0afe352a5, type: 2}
+  - {fileID: 11400000, guid: 77e00b864a7f15d42bbda23f0c8c5e6a, type: 2}
+  - {fileID: 11400000, guid: e2ec55cca47758e4ba968432cca2886d, type: 2}
+  - {fileID: 11400000, guid: 4572c558da1f62b4eb04d135f3d4b003, type: 2}
+  - {fileID: 11400000, guid: 63705b16a33410442ab6e18e0b9ddbbe, type: 2}
+  - {fileID: 11400000, guid: 6b6fdc7ad1bba0e4cb568898d4a0aa8d, type: 2}

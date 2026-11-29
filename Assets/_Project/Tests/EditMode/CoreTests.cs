@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Pawnshop.Core;
@@ -165,6 +166,378 @@ namespace Pawnshop.Tests
             Assert.AreEqual(50, a.FinalMoney.Count);
             Assert.AreEqual(50, a.Wins + a.TargetMissed + a.Bankruptcies);
             Assert.IsTrue(a.FinalMoney.SequenceEqual(b.FinalMoney));
+        }
+    }
+
+    public class TreasureTests
+    {
+        private static ItemDefinition Medal() => new ItemDefinition
+        {
+            Id = "medal", DisplayName = "勋章", Category = ItemCategory.Relic, BasePrice = 1000,
+            Volatility = 0f, FakeChance = 0.5f, Rarity = 4,
+            IsTreasure = true, FakeValueFactor = 0.2f, AppraiseDifficulty = 0.5f,
+        };
+
+        /// <summary>只有一种顾客（指定阶级、必定来买古物）的对局，方便控制「把珍品卖给谁」。</summary>
+        private static GameSession SessionWithBuyer(SocialClass socialClass, int seed = 1, GameRules rules = null)
+        {
+            var items = new List<ItemDefinition>
+            {
+                Medal(),
+                new ItemDefinition { Id = "coin", DisplayName = "硬币", Category = ItemCategory.Relic, BasePrice = 100, Rarity = 1 },
+            };
+            var buyer = new CustomerArchetype
+            {
+                Id = "buyer", DisplayName = "买家", Class = socialClass, BuyChance = 1f,
+                PreferredCategories = { ItemCategory.Relic },
+                BudgetMin = 100000, BudgetMax = 100000, PatienceMin = 1f, PatienceMax = 1f, Expertise = 0.5f,
+            };
+            return new GameSession(new GameContent(rules ?? new GameRules(), items, new[] { buyer }), seed);
+        }
+
+        /// <summary>往仓库里塞一件珍品，开门营业，把它卖给第一位顾客（出价 1，必定谈拢）。</summary>
+        private static (HaggleResult result, ItemInstance item) SellTreasure(GameSession s, bool fake)
+        {
+            var item = new ItemInstance(999, s.Content.FindItem("medal"), 1f, fake, isAppraised: false, costBasis: 300);
+            s.Inventory.Add(item);
+            s.OpenShop();
+            Assert.IsNotNull(s.BeginHaggle(item));
+            return (s.Offer(1), item);
+        }
+
+        [Test]
+        public void Treasures_AreNotSoldWholesale()
+        {
+            var s = new GameSession(SampleContent.Create(), 1);
+            foreach (var item in s.Content.Items.Where(i => i.IsTreasure))
+            {
+                Assert.IsFalse(s.CanBuyWholesale(item), item.Id);
+                Assert.IsFalse(s.BuyWholesale(item), item.Id);
+            }
+        }
+
+        [Test]
+        public void OnlyMerchants_OfferTreasures()
+        {
+            int treasuresOffered = 0;
+            for (int seed = 0; seed < 200; seed++)
+            {
+                var s = new GameSession(SampleContent.Create(), seed);
+                s.OpenShop();
+                while (s.Phase == DayPhase.Business)
+                {
+                    var c = s.CurrentCustomer;
+                    if (c.Intent == CustomerIntent.Sell && c.OfferedItem.IsTreasure)
+                    {
+                        Assert.AreEqual(SocialClass.Merchant, c.Class, c.Archetype.Id);
+                        treasuresOffered++;
+                    }
+                    s.DismissCustomer();
+                }
+            }
+            Assert.Greater(treasuresOffered, 0, "200 天里一件珍品都没出现，检查商人的 TreasureOfferChance");
+        }
+
+        [Test]
+        public void FakeTreasure_SoldToScavenger_GoesUnnoticed()
+        {
+            var s = SessionWithBuyer(SocialClass.Scavenger);
+            int before = s.Money;
+            var (result, item) = SellTreasure(s, fake: true);
+
+            Assert.AreEqual(HaggleOutcome.Accepted, result.Outcome);
+            Assert.AreEqual(before + 1, s.Money);
+            Assert.IsFalse(s.Inventory.Contains(item));
+            Assert.AreEqual(0, s.JailDaysRemaining);
+        }
+
+        [TestCase(SocialClass.Merchant)]
+        [TestCase(SocialClass.Official)]
+        [TestCase(SocialClass.Tycoon)]
+        public void FakeTreasure_SoldToOtherClasses_IsExposed_AndPlayerIsJailed(SocialClass socialClass)
+        {
+            var s = SessionWithBuyer(socialClass);
+            int before = s.Money;
+            var (result, item) = SellTreasure(s, fake: true);
+
+            Assert.AreEqual(HaggleOutcome.Exposed, result.Outcome);
+            Assert.IsFalse(s.Inventory.Contains(item), "赝品应被没收");
+            Assert.AreEqual(DayPhase.Evening, s.Phase, "败露后当天立即打烊");
+            Assert.AreEqual(before - s.Rules.DailyRent, s.Money, "一分钱没拿到，只交了当天房租");
+            Assert.AreSame(item, s.Today.ExposedItem);
+            Assert.AreEqual(s.Rules.JailDays, s.JailDaysRemaining);
+        }
+
+        [Test]
+        public void GenuineTreasure_SoldToOfficial_IsFine()
+        {
+            var s = SessionWithBuyer(SocialClass.Official);
+            var (result, _) = SellTreasure(s, fake: false);
+            Assert.AreEqual(HaggleOutcome.Accepted, result.Outcome);
+            Assert.AreEqual(0, s.JailDaysRemaining);
+        }
+
+        [Test]
+        public void Jail_FastForwardsDays_AndChargesRent()
+        {
+            var s = SessionWithBuyer(SocialClass.Official);
+            SellTreasure(s, fake: true);
+            int moneyAtNight = s.Money;
+
+            s.StartNextDay();
+
+            int jail = s.Rules.JailDays;
+            Assert.AreEqual(DayPhase.Morning, s.Phase);
+            Assert.AreEqual(2 + jail, s.Day, "第 1 天败露，拘留 3 天后应在第 5 天早上出来");
+            Assert.AreEqual(1 + jail, s.History.Count);
+            Assert.IsTrue(s.History.Skip(1).All(d => d.Jailed));
+            Assert.AreEqual(moneyAtNight - jail * s.Rules.DailyRent, s.Money, "拘留期间房租照交");
+            Assert.AreEqual(0, s.JailDaysRemaining);
+        }
+
+        [Test]
+        public void Jail_PastLastDay_EndsTheGame()
+        {
+            var rules = new GameRules { TotalDays = 2 };
+            var s = SessionWithBuyer(SocialClass.Tycoon, rules: rules);
+            SellTreasure(s, fake: true);
+
+            s.StartNextDay();
+
+            Assert.AreEqual(DayPhase.GameOver, s.Phase);
+            Assert.AreEqual(2, s.Day);
+            Assert.AreNotEqual(GameResult.None, s.Result);
+        }
+
+        [Test]
+        public void TreasureAppraisal_CanFail_AndStaysHidden()
+        {
+            int failures = 0, successes = 0;
+            for (int seed = 0; seed < 50; seed++)
+            {
+                var s = SessionWithBuyer(SocialClass.Scavenger, seed);
+                var item = new ItemInstance(999, s.Content.FindItem("medal"), 1f, true, isAppraised: false, costBasis: 0);
+                s.OpenShop();
+
+                bool ok = s.Appraise(item);
+                Assert.AreEqual(ok, item.IsAppraised);
+                if (ok) successes++;
+                else { failures++; Assert.AreEqual(1, item.FailedAppraisals); }
+            }
+            Assert.Greater(failures, 0);
+            Assert.Greater(successes, 0);
+        }
+
+        [Test]
+        public void SellerQuotes_FakeTreasure_LikeGenuine()
+        {
+            var s = SessionWithBuyer(SocialClass.Merchant);
+            var def = s.Content.FindItem("medal");
+            var seller = new Customer
+            {
+                Archetype = s.Content.Archetypes[0], Intent = CustomerIntent.Sell,
+                Budget = 0, Greed = 0.5f, Urgency = 0.5f, Patience = 1f, Expertise = 1f,
+            };
+            var fake = new ItemInstance(1, def, 1f, true, false, 0);
+            var real = new ItemInstance(2, def, 1f, false, false, 0);
+
+            // 眼力满分、无噪声时，同品质的真货和假货心理价应该一样：价格不透露真伪
+            var a = new HaggleSession(seller, fake, s.Market, s.Rules, new SeededRandom(3));
+            var b = new HaggleSession(seller, real, s.Market, s.Rules, new SeededRandom(3));
+            Assert.AreEqual(b.ReservationPrice, a.ReservationPrice);
+        }
+
+        [Test]
+        public void Tycoon_PaysMoreThanMerchant_ForTreasure()
+        {
+            var s = SessionWithBuyer(SocialClass.Merchant);
+            var def = s.Content.FindItem("medal");
+            var item = new ItemInstance(1, def, 1f, false, true, 0);
+
+            int Reservation(SocialClass c)
+            {
+                var archetype = new CustomerArchetype { Id = c.ToString(), Class = c };
+                var buyer = new Customer
+                {
+                    Archetype = archetype, Intent = CustomerIntent.Buy,
+                    Budget = 100000, Greed = 0.5f, Urgency = 0.5f, Patience = 1f, Expertise = 1f,
+                };
+                return new HaggleSession(buyer, item, s.Market, s.Rules, new SeededRandom(5)).ReservationPrice;
+            }
+
+            Assert.Greater(Reservation(SocialClass.Tycoon), Reservation(SocialClass.Official));
+            Assert.Greater(Reservation(SocialClass.Official), Reservation(SocialClass.Merchant));
+        }
+    }
+
+    public class SaveTests
+    {
+        /// <summary>用基线 AI 推进对局，直到满足条件（停在晚上结算 / 游戏结束时检查）。</summary>
+        private static void PlayUntil(GameSession s, IPlayerStrategy strategy, System.Func<GameSession, bool> stop)
+        {
+            for (int step = 0; step < 100000; step++)
+            {
+                switch (s.Phase)
+                {
+                    case DayPhase.Morning:
+                        strategy.PlayMorning(s);
+                        s.OpenShop();
+                        break;
+                    case DayPhase.Business:
+                        var before = s.CurrentCustomer;
+                        strategy.PlayCustomer(s);
+                        if (s.Phase == DayPhase.Business && s.CurrentCustomer == before) s.DismissCustomer();
+                        break;
+                    case DayPhase.Evening:
+                        if (stop(s)) return;
+                        s.StartNextDay();
+                        break;
+                    case DayPhase.GameOver:
+                        return;
+                }
+            }
+            Assert.Fail("对局没有在预期步数内结束");
+        }
+
+        private static void PlayToEnd(GameSession s) => PlayUntil(s, new BaselineStrategy(), _ => false);
+
+        [Test]
+        public void SeededRandom_StateRoundTrip_ReproducesSequence()
+        {
+            var a = new SeededRandom(99);
+            for (int i = 0; i < 10; i++) a.Value();
+            var b = new SeededRandom(0) { State = a.State };
+            for (int i = 0; i < 100; i++) Assert.AreEqual(a.Range(0, 1000), b.Range(0, 1000));
+        }
+
+        [Test]
+        public void SeededRandom_ValuesStayInRange()
+        {
+            var rng = new SeededRandom(7);
+            for (int i = 0; i < 100000; i++)
+            {
+                Assert.That(rng.Value(), Is.GreaterThanOrEqualTo(0f).And.LessThan(1f));
+                Assert.That(rng.Range(3, 8), Is.InRange(3, 7));
+            }
+        }
+
+        [Test]
+        public void CannotSnapshot_DuringBusiness()
+        {
+            var s = new GameSession(SampleContent.Create(), 1);
+            s.OpenShop();
+            Assert.IsFalse(s.CanSnapshot);
+            Assert.Throws<System.InvalidOperationException>(() => s.CreateSnapshot());
+        }
+
+        [TestCase(1)]
+        [TestCase(3)]
+        [TestCase(6)]
+        public void RestoredSession_PlaysOut_ExactlyLikeTheOriginal(int saveDay)
+        {
+            var content = SampleContent.Create();
+
+            // 找一个能撑到存档那天的种子（有的种子会提前破产）
+            GameSession original = null;
+            for (int seed = 0; seed < 100 && original == null; seed++)
+            {
+                var s = new GameSession(content, seed);
+                PlayUntil(s, new BaselineStrategy(), x => x.Day >= saveDay);
+                if (s.Phase == DayPhase.Evening) original = s;
+            }
+            Assert.IsNotNull(original, $"100 个种子都没撑到第 {saveDay} 天");
+
+            var snapshot = original.CreateSnapshot();
+            var restored = GameSession.Restore(content, snapshot);
+
+            Assert.AreEqual(original.Day, restored.Day);
+            Assert.AreEqual(original.Money, restored.Money);
+            Assert.AreEqual(original.Phase, restored.Phase);
+            Assert.AreEqual(original.Inventory.Count, restored.Inventory.Count);
+            Assert.AreEqual(original.History.Count, restored.History.Count);
+            Assert.AreEqual(original.Today.EndMoney, restored.Today.EndMoney);
+
+            // 关键：读档后继续玩，结果必须和不退出完全一样（随机数状态、行情、物品编号都恢复了）
+            PlayToEnd(original);
+            PlayToEnd(restored);
+            Assert.AreEqual(original.Result, restored.Result);
+            Assert.AreEqual(original.Money, restored.Money);
+            CollectionAssert.AreEqual(original.History.Select(h => h.EndMoney), restored.History.Select(h => h.EndMoney));
+        }
+
+        [Test]
+        public void Snapshot_IsADeepCopy()
+        {
+            var content = SampleContent.Create();
+            var s = new GameSession(content, 3);
+            PlayUntil(s, new BaselineStrategy(), x => x.Day >= 1);
+            var snapshot = s.CreateSnapshot();
+            int money = snapshot.Money, items = snapshot.Inventory.Count, days = snapshot.History.Count;
+
+            PlayToEnd(s);
+
+            Assert.AreEqual(money, snapshot.Money);
+            Assert.AreEqual(items, snapshot.Inventory.Count);
+            Assert.AreEqual(days, snapshot.History.Count);
+        }
+
+        [Test]
+        public void Restore_KeepsJailPending_AndExposureReport()
+        {
+            var medal = new ItemDefinition
+            {
+                Id = "medal", DisplayName = "勋章", Category = ItemCategory.Relic, BasePrice = 1000, Rarity = 4,
+                IsTreasure = true, FakeValueFactor = 0.2f,
+            };
+            var official = new CustomerArchetype
+            {
+                Id = "official", DisplayName = "巡检官", Class = SocialClass.Official, BuyChance = 1f,
+                PreferredCategories = { ItemCategory.Relic }, BudgetMin = 100000, BudgetMax = 100000,
+                PatienceMin = 1f, PatienceMax = 1f,
+            };
+            var content = new GameContent(new GameRules(), new[] { medal }, new[] { official });
+            var s = new GameSession(content, 1);
+            var fake = new ItemInstance(500, medal, 1f, true, false, 300);
+            s.Inventory.Add(fake);
+            s.OpenShop();
+            s.BeginHaggle(fake);
+            Assert.AreEqual(HaggleOutcome.Exposed, s.Offer(1).Outcome);
+
+            var restored = GameSession.Restore(content, s.CreateSnapshot());
+
+            Assert.AreEqual(s.Rules.JailDays, restored.JailDaysRemaining);
+            Assert.IsNotNull(restored.Today.ExposedItem);
+            Assert.AreEqual("medal", restored.Today.ExposedItem.Definition.Id);
+            Assert.AreEqual(SocialClass.Official, restored.Today.ExposedBy.Class);
+
+            restored.StartNextDay();
+            s.StartNextDay();
+            Assert.AreEqual(s.Day, restored.Day);
+            Assert.AreEqual(s.Money, restored.Money);
+        }
+
+        [Test]
+        public void Restore_WithUnknownItem_ThrowsSnapshotException()
+        {
+            var content = SampleContent.Create();
+            var s = new GameSession(content, 1);
+            PlayUntil(s, new BaselineStrategy(), x => x.Day >= 1);
+            var snapshot = s.CreateSnapshot();
+            snapshot.Inventory.Add(new ItemSnapshot { InstanceId = 9999, ItemId = "deleted_item", Quality = 1f });
+
+            Assert.Throws<SnapshotException>(() => GameSession.Restore(content, snapshot));
+        }
+
+        [Test]
+        public void Restore_FromNewerVersion_ThrowsSnapshotException()
+        {
+            var content = SampleContent.Create();
+            var s = new GameSession(content, 1);
+            PlayUntil(s, new BaselineStrategy(), x => x.Day >= 1);
+            var snapshot = s.CreateSnapshot();
+            snapshot.Version = SessionSnapshot.CurrentVersion + 1;
+
+            Assert.Throws<SnapshotException>(() => GameSession.Restore(content, snapshot));
         }
     }
 }

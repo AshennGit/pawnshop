@@ -48,9 +48,14 @@ namespace Pawnshop.Runtime.UI
 
         private void BeginSellToCustomer(ItemInstance item)
         {
+            var customer = Session.CurrentCustomer;
             var haggle = Session.BeginHaggle(item);
             if (haggle == null) return;
-            _view.PriceInput = Mathf.RoundToInt(item.GetKnownValue(Session.Market) * SellSuggestMarkup).ToString();
+
+            // 珍品买家一律按正品估价，所以赝品也按正品价开口
+            int value = item.IsTreasure ? Session.Market.GetPrice(item.Definition) : item.GetKnownValue(Session.Market);
+            _view.PriceInput = Mathf.RoundToInt(value * SellSuggestMarkup).ToString();
+            if (item.IsTreasure) Ctx.Log($"  【{customer.DisplayName}】{DisplayText.TreasureReaction(customer.Class)}");
             Refresh();
         }
 
@@ -79,10 +84,13 @@ namespace Pawnshop.Runtime.UI
             var haggle = Session.ActiveHaggle;
             bool isBuyer = customer.Intent == CustomerIntent.Buy;
 
-            _view.SetCustomer(customer.DisplayName,
+            var classColor = UIColors.ForClass(customer.Class);
+            _view.SetCustomer(
+                $"{customer.DisplayName} <size=60%><color={UIColors.Tag(classColor)}>· {DisplayText.Class(customer.Class)}</color></size>",
                 isBuyer ? $"想买点{DisplayText.Category(customer.WantedCategory)}类的东西"
                         : $"想卖掉一件{customer.OfferedItem.Definition.DisplayName}",
-                UIColors.Primary.WithAlpha(0.55f));
+                customer.Archetype.Description,
+                classColor.WithAlpha(0.55f));
 
             if (haggle != null) _view.SetMood(DisplayText.Mood(haggle.Mood), MoodColor(haggle.Mood));
             else _view.SetMood("等你开口……", UIColors.Dim);
@@ -109,12 +117,17 @@ namespace Pawnshop.Runtime.UI
             Color appraisalColor;
             if (!item.IsAppraised)
             {
-                appraisal = "未鉴定：真伪和品质未知";
+                appraisal = item.IsTreasure ? "真伪标签未揭晓" : "未鉴定：真伪和品质未知";
+                float chance = GameSession.GetAppraiseChance(item);
+                if (chance < 1f) appraisal += $"　·　鉴定把握约 {chance:0%}";
+                if (item.FailedAppraisals > 0) appraisal += $"（已失手 {item.FailedAppraisals} 次）";
                 appraisalColor = UIColors.Dim;
             }
             else if (item.IsFake)
             {
-                appraisal = "鉴定结果：赝品！几乎一文不值";
+                appraisal = item.IsTreasure
+                    ? $"鉴定结果：赝品！只值约 {item.GetTrueValue(Session.Market)}"
+                    : "鉴定结果：赝品！几乎一文不值";
                 appraisalColor = UIColors.Danger;
             }
             else
@@ -123,11 +136,16 @@ namespace Pawnshop.Runtime.UI
                 appraisalColor = UIColors.Positive;
             }
 
-            _view.SetItem(Ctx.ItemIcon(def), UIContext.ItemColor(def), def.DisplayName,
-                $"{DisplayText.Category(def.Category)}　·　标准市价 {Session.Market.GetPrice(def)}", appraisal, appraisalColor);
+            string info = item.IsTreasure
+                ? $"{DisplayText.Category(def.Category)}　·　<color={UIColors.Tag(UIColors.Rare)}>珍品</color>　·　" +
+                  $"正品约 {Session.Market.GetPrice(def)} / 赝品约 {def.FakeReferencePrice(Session.Market)}"
+                : $"{DisplayText.Category(def.Category)}　·　标准市价 {Session.Market.GetPrice(def)}";
+
+            _view.SetItem(Ctx.ItemIcon(def), UIContext.ItemColor(def), def.DisplayName, info, appraisal, appraisalColor);
 
             int cost = Session.Rules.AppraiseMinutes;
-            _view.SetAppraiseButton($"鉴定（{cost} 分钟）", !item.IsAppraised, Session.MinutesLeft >= cost);
+            _view.SetAppraiseButton(item.FailedAppraisals > 0 ? $"再鉴定（{cost} 分钟）" : $"鉴定（{cost} 分钟）",
+                !item.IsAppraised, Session.MinutesLeft >= cost);
 
             bool full = Session.Inventory.IsFull;
             _view.SetBeginHaggleButton(full ? "仓库已满" : "开始谈价", haggle == null, !full);
@@ -153,8 +171,18 @@ namespace Pawnshop.Runtime.UI
         private void FillChoice(InventoryRowView row, ItemInstance item, bool selectable)
         {
             var def = item.Definition;
+            string tag = "";
+            Color tagColor = UIColors.Dim;
+            if (item.IsTreasure && (!item.IsAppraised || item.IsFake))
+            {
+                // 只提示「对方会不会验货」这种公开信息，卖不卖由玩家自己决定
+                bool checks = Session.Rules.FakeDetectChance(Session.CurrentCustomer.Class) > 0f;
+                tag = item.IsAppraised ? (checks ? "赝品·会验货" : "赝品·看不出") : (checks ? "真伪不明·会验货" : "真伪不明");
+                tagColor = checks ? UIColors.Danger : UIColors.Accent;
+            }
+
             row.Set(Ctx.ItemIcon(def), UIContext.ItemColor(def), def.DisplayName,
-                $"成本 {item.CostBasis}　·　市价约 {item.GetKnownValue(Session.Market)}", "", UIColors.Dim);
+                $"成本 {item.CostBasis}　·　市价约 {item.GetKnownValue(Session.Market)}", tag, tagColor);
             row.SetSelectable("拿给他看", selectable ? () => BeginSellToCustomer(item) : (UnityEngine.Events.UnityAction)null);
             row.SetTooltip(() => ItemTooltip.Build(Ctx, item));
         }

@@ -14,7 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   id: caravan
   displayName: "\u5546\u961F\u7BA1\u4E8B"
+  description: "\u8D26\u672C\u4E0D\u79BB\u624B\uFF0C\u6BCF\u53E5\u8BDD\u90FD\u5728\u7B97\u5229\u6DA6"
   portrait: {fileID: 0}
+  socialClass: 1
   spawnWeight: 0.8
   buyChance: 0.5
   preferredCategories: 0000000002000000
@@ -25,3 +27,5 @@ MonoBehaviour:
   patienceMin: 0.7
   patienceMax: 1.2
   expertise: 0.8
+  treasureOfferChance: 0.2
+  fakeChanceFactor: 1

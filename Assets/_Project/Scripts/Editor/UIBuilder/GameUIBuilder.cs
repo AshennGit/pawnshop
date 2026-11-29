@@ -91,17 +91,19 @@ namespace Pawnshop.Editor.UIBuilder
             var canvas = (RectTransform)go.transform;
             Rect("Background", canvas).Stretch().AddImage(null, UIColors.Background);
 
-            var hud = BuildTopBar(canvas);
+            // 对局界面统一放在 Game 下，主菜单显示时整个隐藏
+            var game = Rect("Game", canvas).Stretch();
+            var hud = BuildTopBar(game);
 
             float top = Margin * 2 + TopBarHeight;
-            var main = Rect("Main", canvas).Stretch(Margin, top, SideWidth + Margin * 2, Margin);
+            var main = Rect("Main", game).Stretch(Margin, top, SideWidth + Margin * 2, Margin);
             var market = BuildMarket(main);
             var counter = BuildCounter(main);
             var report = BuildReport(main);
             counter.gameObject.SetActive(false);
             report.gameObject.SetActive(false);
 
-            var side = Rect("Side", canvas);
+            var side = Rect("Side", game);
             side.anchorMin = new Vector2(1, 0);
             side.anchorMax = new Vector2(1, 1);
             side.pivot = new Vector2(1, 0.5f);
@@ -110,10 +112,12 @@ namespace Pawnshop.Editor.UIBuilder
             side.VLayout(Margin, Pad(0));
             var inventory = BuildInventory(side);
             var log = BuildLog(side);
+            var menu = BuildMainMenu(canvas); // 盖在对局界面之上
             BuildTooltip(canvas); // 最后创建 = 渲染在最上层
 
             var uiRoot = go.AddComponent<GameUIRoot>();
-            Wire(uiRoot, ("hud", hud), ("market", market), ("counter", counter), ("report", report),
+            Wire(uiRoot, ("mainMenu", menu), ("gameRoot", game.gameObject),
+                ("hud", hud), ("market", market), ("counter", counter), ("report", report),
                 ("inventory", inventory), ("log", log));
 
             var so = new SerializedObject(uiRoot);
@@ -150,10 +154,10 @@ namespace Pawnshop.Editor.UIBuilder
             var day = Text(bar, "Day", "第 1 / 7 天", 28, UIColors.Neutral);
             day.Layout(prefW: 190);
 
-            var time = Rect("Time", bar).Layout(prefW: 470, prefH: 40);
+            var time = Rect("Time", bar).Layout(prefW: 420, prefH: 40);
             time.HLayout(12, Pad(0));
             Rect("Icon", time).Layout(prefW: 36, prefH: 36).AddImage(LoadSprite("icon_time"), UIColors.Neutral, sliced: false);
-            var barBg = Panel("Bar", time, "ui_progress_bg", UIColors.Neutral).Layout(prefW: 250, prefH: 22);
+            var barBg = Panel("Bar", time, "ui_progress_bg", UIColors.Neutral).Layout(prefW: 200, prefH: 22);
             var fill = Rect("Fill", barBg).Stretch();
             fill.AddImage(LoadSprite("ui_progress_fill"), UIColors.Primary);
             var timeText = Text(time, "Text", "剩余 480 分钟", 22, UIColors.Neutral);
@@ -170,10 +174,106 @@ namespace Pawnshop.Editor.UIBuilder
             rent.Layout(prefW: 130);
             var inv = Text(bar, "Inventory", "仓库 0/20", 22, UIColors.Neutral);
             inv.Layout(prefW: 120);
+            var menuButton = MakeButton(bar, "MenuButton", "主菜单", ButtonStyle.Outline, UIColors.Neutral, 130, 50, out var menuLabel, 22);
+            var menuConfirm = AddConfirm(menuButton, menuLabel, "确认返回？");
 
             var view = bar.gameObject.AddComponent<HudView>();
             Wire(view, ("phaseText", phase), ("dayText", day), ("moneyText", money), ("goalText", goal),
-                ("rentText", rent), ("inventoryText", inv), ("timeGroup", time.gameObject), ("timeFill", fill), ("timeText", timeText));
+                ("rentText", rent), ("inventoryText", inv), ("timeGroup", time.gameObject), ("timeFill", fill), ("timeText", timeText),
+                ("menuButton", menuConfirm));
+            return view;
+        }
+
+        /// <summary>给按钮加两步确认（第一次点显示 confirmText，几秒内再点才执行）。</summary>
+        private static ConfirmButton AddConfirm(Button button, TMP_Text label, string confirmText)
+        {
+            var confirm = button.gameObject.AddComponent<ConfirmButton>();
+            var so = new SerializedObject(confirm);
+            so.FindProperty("label").objectReferenceValue = label;
+            so.FindProperty("confirmText").stringValue = confirmText;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return confirm;
+        }
+
+        // ================================================================ 主菜单
+
+        private static MainMenuView BuildMainMenu(RectTransform canvas)
+        {
+            // 全屏不透明底，挡住下面的对局界面和点击
+            var root = Rect("MainMenu", canvas).Stretch();
+            root.AddImage(null, UIColors.Background, raycast: true);
+
+            // ---- 第一层：标题 + 三个按钮
+            var mainGroup = Rect("MainGroup", root);
+            mainGroup.anchorMin = mainGroup.anchorMax = new Vector2(0.5f, 0.5f);
+            mainGroup.sizeDelta = new Vector2(640, 760);
+            mainGroup.VLayout(22, Pad(0), TextAnchor.UpperCenter);
+
+            Text(mainGroup, "Title", "边境补给站", 96, UIColors.Primary, TextAlignmentOptions.Center, bold: true).Layout(prefH: 130);
+            Text(mainGroup, "Subtitle", "倒卖 · 鉴定 · 砍价，在边境活下去", 28, UIColors.Dim, TextAlignmentOptions.Center).Layout(prefH: 40);
+            Rect("Divider", mainGroup).Layout(prefH: 8).AddImage(LoadSprite("ui_divider"), UIColors.Accent, sliced: false).preserveAspect = false;
+            Rect("Gap", mainGroup).Layout(prefH: 40);
+
+            var newGame = MakeButton(mainGroup, "NewGameButton", "开始新游戏", ButtonStyle.Primary, UIColors.Primary, 640, 84, out _, 34);
+            var load = MakeButton(mainGroup, "LoadButton", "加载存档", ButtonStyle.Outline, UIColors.Primary, 640, 84, out var loadLabel, 32);
+            var quit = MakeButton(mainGroup, "QuitButton", "退出游戏", ButtonStyle.Outline, UIColors.Danger, 640, 84, out _, 32);
+            var message = Text(mainGroup, "Message", "每天打烊后自动存档", 22, UIColors.Dim, TextAlignmentOptions.Center);
+            message.Layout(prefH: 40);
+
+            // ---- 第二层：存档列表
+            var loadGroup = Panel("LoadGroup", root, "ui_panel_main", UIColors.Primary);
+            loadGroup.anchorMin = loadGroup.anchorMax = new Vector2(0.5f, 0.5f);
+            loadGroup.sizeDelta = new Vector2(1280, 820);
+            loadGroup.VLayout(14, Pad(48, 48, 40, 40));
+
+            Text(loadGroup, "Title", "加载存档", 40, UIColors.Primary, bold: true).Layout(prefH: 56);
+            Text(loadGroup, "Hint", "一局游戏一个存档，每天打烊后自动覆盖。已结束的对局只能删除。", 22, UIColors.Dim).Layout(prefH: 32);
+            var empty = Text(loadGroup, "Empty", "还没有存档。", 24, UIColors.Dim);
+            empty.Layout(prefH: 40);
+            ScrollList(loadGroup, "List", out var content, 10).Layout(flexH: 1);
+            var row = BuildSaveRow(content);
+
+            var footer = Rect("Footer", loadGroup).Layout(prefH: 60);
+            footer.HLayout(16, Pad(0));
+            var loadMessage = Text(footer, "Message", "", 22, UIColors.Dim);
+            loadMessage.Layout(flexW: 1);
+            var back = MakeButton(footer, "BackButton", "返回", ButtonStyle.Outline, UIColors.Neutral, 180, 56, out _, 26);
+            loadGroup.gameObject.SetActive(false);
+
+            var view = root.gameObject.AddComponent<MainMenuView>();
+            Wire(view, ("mainGroup", mainGroup.gameObject), ("newGameButton", newGame), ("loadButton", load),
+                ("loadLabel", loadLabel), ("quitButton", quit), ("messageText", message),
+                ("loadGroup", loadGroup.gameObject), ("rowTemplate", row), ("emptyText", empty),
+                ("loadMessageText", loadMessage), ("backButton", back));
+            return view;
+        }
+
+        private static SaveRowView BuildSaveRow(RectTransform content)
+        {
+            var row = Panel("RowTemplate", content, "ui_panel_sub", UIColors.Neutral.WithAlpha(0.35f)).Layout(prefH: 96);
+            row.HLayout(18, Pad(24, 20, 10, 10));
+
+            var texts = Rect("Texts", row).Layout(flexW: 1);
+            texts.VLayout(4, Pad(0), TextAnchor.MiddleLeft);
+            var title = Text(texts, "Title", "第 1 / 7 天 · 资金 1,000", 28, UIColors.Neutral, bold: true);
+            title.Layout(prefH: 38);
+            var detail = Text(texts, "Detail", "", 20, UIColors.Dim);
+            detail.Layout(prefH: 28);
+
+            // 右侧一列：上面是状态，下面是保存时间（本地时间，精确到秒）
+            var side = Rect("Side", row).Layout(prefW: 250);
+            side.VLayout(4, Pad(0), TextAnchor.MiddleRight);
+            var status = Text(side, "Status", "进行中", 22, UIColors.Primary, TextAlignmentOptions.MidlineRight);
+            status.Layout(prefH: 34);
+            var savedTime = Text(side, "SavedTime", "2026-01-01 00:00:00", 20, UIColors.Neutral, TextAlignmentOptions.MidlineRight);
+            savedTime.Layout(prefH: 28);
+            var load = MakeButton(row, "LoadButton", "加载", ButtonStyle.Primary, UIColors.Primary, 140, 60, out _, 26);
+            var delete = MakeButton(row, "DeleteButton", "删除", ButtonStyle.Outline, UIColors.Danger, 170, 60, out var deleteLabel, 24);
+            AddConfirm(delete, deleteLabel, "确认删除？");
+
+            var view = row.gameObject.AddComponent<SaveRowView>();
+            Wire(view, ("titleText", title), ("detailText", detail), ("statusText", status), ("savedTimeText", savedTime),
+                ("loadButton", load), ("deleteButton", delete), ("deleteLabel", deleteLabel));
             return view;
         }
 
@@ -236,7 +336,7 @@ namespace Pawnshop.Editor.UIBuilder
             // ---- 左：顾客窗口
             var left = Rect("CustomerColumn", screen).Layout(prefW: 380);
             left.VLayout(10, Pad(0), TextAnchor.UpperCenter);
-            var window = Panel("Window", left, "ui_window_frame", UIColors.Primary).Layout(prefH: 480);
+            var window = Panel("Window", left, "ui_window_frame", UIColors.Primary).Layout(prefH: 420);
             var portrait = Rect("Portrait", window).Stretch(36, 48, 36, 0)
                 .AddImage(LoadSprite("ui_silhouette"), UIColors.Primary.WithAlpha(0.55f), sliced: false);
             var customerName = Text(left, "Name", "顾客", 32, UIColors.Neutral, TextAlignmentOptions.Center, bold: true);
@@ -244,6 +344,10 @@ namespace Pawnshop.Editor.UIBuilder
             var intent = Text(left, "Intent", "", 22, UIColors.Neutral, TextAlignmentOptions.Center);
             intent.enableWordWrapping = true;
             intent.Layout(prefH: 64);
+            var description = Text(left, "Description", "", 18, UIColors.Dim, TextAlignmentOptions.Center);
+            description.enableWordWrapping = true;
+            description.fontStyle = FontStyles.Italic;
+            description.Layout(prefH: 52);
             var mood = Text(left, "Mood", "", 22, UIColors.Dim, TextAlignmentOptions.Center);
             mood.Layout(prefH: 32);
 
@@ -279,7 +383,7 @@ namespace Pawnshop.Editor.UIBuilder
             var noMatch = Text(buyer, "NoMatch", "仓库里没有对方想要的东西，只能送客了。", 22, UIColors.Danger);
             noMatch.Layout(prefH: 30);
             ScrollList(buyer, "Choices", out var choiceContent, 6).Layout(flexH: 1);
-            var choice = BuildInventoryRow(choiceContent, withButton: true);
+            var choice = BuildInventoryRow(choiceContent, forCounter: true);
 
             // 砍价区
             var haggle = Panel("HaggleGroup", right, "ui_panel_sub", UIColors.Accent);
@@ -306,7 +410,7 @@ namespace Pawnshop.Editor.UIBuilder
 
             var view = screen.gameObject.AddComponent<CounterView>();
             Wire(view,
-                ("portrait", portrait), ("customerNameText", customerName), ("intentText", intent), ("moodText", mood),
+                ("portrait", portrait), ("customerNameText", customerName), ("intentText", intent), ("descriptionText", description), ("moodText", mood),
                 ("sellerGroup", seller.gameObject), ("itemIcon", itemIcon), ("itemNameText", itemName), ("itemInfoText", itemInfo),
                 ("appraisalText", appraisal), ("appraiseButton", appraise), ("appraiseLabel", appraiseLabel),
                 ("beginHaggleButton", beginHaggle), ("beginHaggleLabel", beginLabel),
@@ -355,14 +459,14 @@ namespace Pawnshop.Editor.UIBuilder
             var empty = Text(panel, "Empty", "仓库空空如也，去批发市场进点货吧。", 20, UIColors.Dim);
             empty.Layout(prefH: 30);
             ScrollList(panel, "List", out var content, 6).Layout(flexH: 1);
-            var row = BuildInventoryRow(content, withButton: false);
+            var row = BuildInventoryRow(content, forCounter: false);
 
             var view = panel.gameObject.AddComponent<InventoryView>();
             Wire(view, ("titleText", title), ("emptyText", empty), ("rowTemplate", row));
             return view;
         }
 
-        private static InventoryRowView BuildInventoryRow(RectTransform content, bool withButton)
+        private static InventoryRowView BuildInventoryRow(RectTransform content, bool forCounter)
         {
             var row = Panel("RowTemplate", content, "ui_panel_sub", UIColors.Neutral.WithAlpha(0.3f)).Layout(prefH: 68);
             row.HLayout(14, Pad(12, 12, 6, 6));
@@ -378,12 +482,19 @@ namespace Pawnshop.Editor.UIBuilder
             var detail = Text(texts, "Detail", "", 18, UIColors.Dim);
             detail.Layout(prefH: 24);
             var tag = Text(row, "Tag", "", 20, UIColors.Dim, TextAlignmentOptions.MidlineRight);
-            tag.Layout(prefW: 80);
+            tag.enableAutoSizing = true; // 「真伪不明·会验货」这类长标签自动缩小
+            tag.fontSizeMin = 12;
+            tag.fontSizeMax = 20;
+            tag.Layout(prefW: 110);
 
-            Button select = null;
-            TextMeshProUGUI selectLabel = null;
-            if (withButton)
+            // 柜台挑货行：「拿给他看」；仓库行：营业时鉴定未鉴定的物品（按钮隐藏时不占位置）
+            Button select;
+            TextMeshProUGUI selectLabel;
+            if (forCounter)
                 select = MakeButton(row, "SelectButton", "拿给他看", ButtonStyle.Outline, UIColors.Accent, 140, 48, out selectLabel, 20);
+            else
+                select = MakeButton(row, "SelectButton", "鉴定", ButtonStyle.Outline, UIColors.Primary, 72, 44, out selectLabel, 18);
+            select.gameObject.SetActive(false);
 
             var view = row.gameObject.AddComponent<InventoryRowView>();
             Wire(view, ("icon", icon), ("nameText", name), ("detailText", detail), ("tagText", tag),

@@ -14,8 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   id: wanderer
   displayName: "\u6D41\u6D6A\u8005"
+  description: "\u88F9\u7740\u9632\u8F90\u5C04\u6597\u7BF7\uFF0C\u8BF4\u8BDD\u65F6\u4E00\u76F4\u76EF\u7740\u95E8\u53E3"
   portrait: {fileID: 0}
-  spawnWeight: 1
+  socialClass: 0
+  spawnWeight: 0.9
   buyChance: 0.5
   preferredCategories: 0000000003000000
   budgetMin: 30
@@ -25,3 +27,5 @@ MonoBehaviour:
   patienceMin: 0.3
   patienceMax: 0.6
   expertise: 0.3
+  treasureOfferChance: 0
+  fakeChanceFactor: 1

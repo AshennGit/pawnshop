@@ -29,6 +29,47 @@ namespace Pawnshop.Core
         public int HaggleRoundMinutes = 10;
         public int AppraiseMinutes = 30;
 
+        // ---- 珍品与阶级 ----
+
+        /// <summary>赝品珍品卖给能识破的阶级时败露，被拘留的天数（当天立即打烊，之后这些天都在拘留所里，房租照交）。</summary>
+        public int JailDays = 3;
+
+        /// <summary>各阶级识破赝品珍品的概率：拾荒者看不出来，其他阶级一验货就露馅。</summary>
+        public float ScavengerFakeDetectChance = 0f;
+        public float MerchantFakeDetectChance = 1f;
+        public float OfficialFakeDetectChance = 1f;
+        public float TycoonFakeDetectChance = 1f;
+
+        /// <summary>各阶级买珍品时的心理价倍数：富豪舍得花钱，商人要留利润空间。</summary>
+        public float ScavengerTreasureAppetite = 1f;
+        public float MerchantTreasureAppetite = 0.85f;
+        public float OfficialTreasureAppetite = 1f;
+        public float TycoonTreasureAppetite = 1.3f;
+
+        public float FakeDetectChance(SocialClass socialClass)
+        {
+            switch (socialClass)
+            {
+                case SocialClass.Scavenger: return ScavengerFakeDetectChance;
+                case SocialClass.Merchant: return MerchantFakeDetectChance;
+                case SocialClass.Official: return OfficialFakeDetectChance;
+                case SocialClass.Tycoon: return TycoonFakeDetectChance;
+                default: return 1f;
+            }
+        }
+
+        public float TreasureAppetite(SocialClass socialClass)
+        {
+            switch (socialClass)
+            {
+                case SocialClass.Scavenger: return ScavengerTreasureAppetite;
+                case SocialClass.Merchant: return MerchantTreasureAppetite;
+                case SocialClass.Official: return OfficialTreasureAppetite;
+                case SocialClass.Tycoon: return TycoonTreasureAppetite;
+                default: return 1f;
+            }
+        }
+
         public GameRules Clone() => (GameRules)MemberwiseClone();
     }
 }

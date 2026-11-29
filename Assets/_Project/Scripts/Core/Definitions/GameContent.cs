@@ -53,7 +53,11 @@ namespace Pawnshop.Core
                 if (item.Volatility < 0f) errors.Add($"{label}：波动率不能为负");
                 if (item.FakeChance < 0f || item.FakeChance > 1f) errors.Add($"{label}：赝品概率应在 0~1");
                 if (item.Rarity < 1) errors.Add($"{label}：稀有度至少为 1");
+                if (item.FakeValueFactor <= 0f || item.FakeValueFactor > 1f) errors.Add($"{label}：赝品价值系数应在 (0, 1]");
+                if (item.AppraiseDifficulty < 0f || item.AppraiseDifficulty >= 1f) errors.Add($"{label}：鉴定难度应在 [0, 1)");
             }
+
+            if (Rules.JailDays < 0) errors.Add("规则：拘留天数不能为负");
 
             foreach (var a in Archetypes)
             {
@@ -63,6 +67,10 @@ namespace Pawnshop.Core
                 if (a.GreedMin > a.GreedMax) errors.Add($"{label}：贪婪度下限大于上限");
                 if (a.PatienceMin > a.PatienceMax) errors.Add($"{label}：耐心下限大于上限");
                 if (a.PatienceMin <= 0f) errors.Add($"{label}：耐心必须大于 0");
+                if (a.TreasureOfferChance < 0f || a.TreasureOfferChance > 1f) errors.Add($"{label}：拿出珍品的概率应在 0~1");
+                if (a.FakeChanceFactor < 0f) errors.Add($"{label}：赝品率系数不能为负");
+                if (a.TreasureOfferChance > 0f && !Items.Any(i => i != null && i.IsTreasure))
+                    errors.Add($"{label}：会拿出珍品，但没有任何珍品");
                 if (a.PreferredCategories == null || a.PreferredCategories.Count == 0)
                     errors.Add($"{label}：没有偏好类别");
                 else if (!a.PreferredCategories.Any(c => Items.Any(i => i != null && i.Category == c)))

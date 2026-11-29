@@ -14,8 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   id: scavenger
   displayName: "\u62FE\u8352\u8005"
+  description: "\u80CC\u7740\u9F13\u9F13\u56CA\u56CA\u7684\u5E06\u5E03\u5305\uFF0C\u6307\u7532\u7F1D\u91CC\u5168\u662F\u9508"
   portrait: {fileID: 0}
-  spawnWeight: 1.2
+  socialClass: 0
+  spawnWeight: 1.1
   buyChance: 0.2
   preferredCategories: 040000000200000000000000
   budgetMin: 50
@@ -25,3 +27,5 @@ MonoBehaviour:
   patienceMin: 0.5
   patienceMax: 0.9
   expertise: 0.2
+  treasureOfferChance: 0
+  fakeChanceFactor: 1

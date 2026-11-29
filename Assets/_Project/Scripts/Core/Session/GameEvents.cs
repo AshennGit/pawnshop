@@ -45,7 +45,24 @@ namespace Pawnshop.Core
     public readonly struct ItemAppraisedEvent
     {
         public readonly ItemInstance Item;
-        public ItemAppraisedEvent(ItemInstance item) { Item = item; }
+
+        /// <summary>false = 没看出门道（时间照样花了），物品仍是未鉴定状态。</summary>
+        public readonly bool Success;
+
+        public ItemAppraisedEvent(ItemInstance item, bool success) { Item = item; Success = success; }
+    }
+
+    /// <summary>赝品珍品卖给能识破的阶级，验货时败露：货被没收，当天立即打烊，之后被拘留 JailDays 天。</summary>
+    public readonly struct FakeExposedEvent
+    {
+        public readonly Customer Customer;
+        public readonly ItemInstance Item;
+        public readonly int JailDays;
+
+        public FakeExposedEvent(Customer customer, ItemInstance item, int jailDays)
+        {
+            Customer = customer; Item = item; JailDays = jailDays;
+        }
     }
 
     public readonly struct HaggleRoundEvent

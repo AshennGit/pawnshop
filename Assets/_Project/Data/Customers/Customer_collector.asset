@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 11aec9f94c0e3274b80a89a2772d9b7d, type: 3}
+  m_Name: Customer_collector
+  m_EditorClassIdentifier: 
+  id: collector
+  displayName: "\u6536\u85CF\u5BB6"
+  description: "\u767D\u624B\u5957\u3001\u94F6\u624B\u6756\uFF0C\u5BF9\u771F\u6B63\u7684\u597D\u4E1C\u897F\u4ECE\u4E0D\u8FD8\u4EF7\u592A\u72E0"
+  portrait: {fileID: 0}
+  socialClass: 3
+  spawnWeight: 0.2
+  buyChance: 0.8
+  preferredCategories: 04000000
+  budgetMin: 2000
+  budgetMax: 6000
+  greedMin: 0.1
+  greedMax: 0.3
+  patienceMin: 0.8
+  patienceMax: 1.3
+  expertise: 0.95
+  treasureOfferChance: 0
+  fakeChanceFactor: 1

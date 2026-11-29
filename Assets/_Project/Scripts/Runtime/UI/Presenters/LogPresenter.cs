@@ -10,24 +10,66 @@ namespace Pawnshop.Runtime.UI
             Listen<CustomerArrivedEvent>(OnCustomerArrived);
             Listen<HaggleRoundEvent>(OnHaggleRound);
             Listen<DealClosedEvent>(OnDealClosed);
-            Listen<ItemAppraisedEvent>(e => Ctx.Log($"  鉴定了{e.Item.Definition.DisplayName}：" +
-                (e.Item.IsFake ? Colored("赝品！", UIColors.Danger) : $"正品，品质 {e.Item.Quality:0.00}")));
-            Listen<DayEndedEvent>(e => Ctx.Log($"第 {e.Report.Day} 天打烊，资金 {e.Report.EndMoney}（{e.Report.NetChange:+0;-0;0}）"));
+            Listen<ItemAppraisedEvent>(OnAppraised);
+            Listen<FakeExposedEvent>(OnExposed);
+            Listen<DayEndedEvent>(OnDayEnded);
             Listen<PhaseChangedEvent>(e =>
             {
-                if (e.Phase == DayPhase.Morning) Ctx.Log(Colored($"—— 第 {e.Day} 天 ——", UIColors.Primary));
+                if (e.Phase != DayPhase.Morning) return;
+                Ctx.Log(Colored($"—— 第 {e.Day} 天 ——", UIColors.Primary));
+                var history = Session.History;
+                if (history.Count > 0 && history[history.Count - 1].Jailed)
+                    Ctx.Log(Colored("你从拘留所里出来了。行情已经变了，先去批发市场看看吧。", UIColors.Accent));
             });
 
             Ctx.Log(Colored($"—— 第 {Session.Day} 天 ——", UIColors.Primary));
-            Ctx.Log("先去批发市场进点货吧。");
+            if (Session.Phase == DayPhase.Morning)
+                Ctx.Log("先去批发市场进点货吧。");
+            else
+                Ctx.Log(Colored($"读取存档：第 {Session.Day} 天打烊后，资金 {Session.Money:N0}。", UIColors.Accent));
+        }
+
+        private void OnAppraised(ItemAppraisedEvent e)
+        {
+            string name = e.Item.Definition.DisplayName;
+            if (!e.Success)
+            {
+                Ctx.Log(Colored($"  鉴定{name}：翻来覆去看了半天，没看出门道。", UIColors.Dim));
+                return;
+            }
+            Ctx.Log($"  鉴定了{name}：" +
+                    (e.Item.IsFake ? Colored("赝品！", UIColors.Danger) : $"正品，品质 {e.Item.Quality:0.00}"));
+        }
+
+        private void OnExposed(FakeExposedEvent e)
+        {
+            Ctx.Log(Colored("  " + DisplayText.Exposed(e.Customer.Class, $"【{e.Customer.DisplayName}】", e.Item.Definition.DisplayName),
+                UIColors.Danger));
+            Ctx.Log(Colored($"  {e.Item.Definition.DisplayName}被没收，你将被拘留 {e.JailDays} 天。今天提前打烊。", UIColors.Danger));
+        }
+
+        private void OnDayEnded(DayEndedEvent e)
+        {
+            var r = e.Report;
+            if (r.Jailed)
+            {
+                string rent = r.RentMissed ? Colored("房租没交上！", UIColors.Danger) : $"房租 -{r.RentPaid}";
+                Ctx.Log(Colored($"第 {r.Day} 天 · 在拘留所里度过，{rent}，资金 {r.EndMoney}", UIColors.Dim));
+                return;
+            }
+            Ctx.Log($"第 {r.Day} 天打烊，资金 {r.EndMoney}（{r.NetChange:+0;-0;0}）");
         }
 
         private void OnCustomerArrived(CustomerArrivedEvent e)
         {
             var c = e.Customer;
-            Ctx.Log(c.Intent == CustomerIntent.Buy
-                ? $"【{c.DisplayName}】想买点{DisplayText.Category(c.WantedCategory)}类的东西。"
-                : $"【{c.DisplayName}】想卖掉一件{c.OfferedItem.Definition.DisplayName}。");
+            string who = $"【{c.DisplayName}<size=80%><color={UIColors.Tag(UIColors.ForClass(c.Class))}>·{DisplayText.Class(c.Class)}</color></size>】";
+            if (c.Intent == CustomerIntent.Buy)
+                Ctx.Log($"{who}想买点{DisplayText.Category(c.WantedCategory)}类的东西。");
+            else if (c.OfferedItem.IsTreasure)
+                Ctx.Log($"{who}神神秘秘地拿出一件珍品：{Colored(c.OfferedItem.Definition.DisplayName, UIColors.Rare)}。");
+            else
+                Ctx.Log($"{who}想卖掉一件{c.OfferedItem.Definition.DisplayName}。");
         }
 
         private void OnHaggleRound(HaggleRoundEvent e)

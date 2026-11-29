@@ -14,8 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   id: mercenary
   displayName: "\u4F63\u5175"
+  description: "\u521A\u4ECE\u524D\u7EBF\u64A4\u4E0B\u6765\uFF0C\u62A4\u7532\u4E0A\u7684\u5F39\u75D5\u8FD8\u5192\u7740\u7126\u5473"
   portrait: {fileID: 0}
-  spawnWeight: 1.2
+  socialClass: 0
+  spawnWeight: 1.1
   buyChance: 0.7
   preferredCategories: 0100000003000000
   budgetMin: 200
@@ -25,3 +27,5 @@ MonoBehaviour:
   patienceMin: 0.6
   patienceMax: 1
   expertise: 0.5
+  treasureOfferChance: 0
+  fakeChanceFactor: 1

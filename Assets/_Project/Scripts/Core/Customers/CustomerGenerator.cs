@@ -7,12 +7,21 @@ namespace Pawnshop.Core
     {
         private readonly GameContent _content;
         private readonly ItemFactory _itemFactory;
+        private readonly List<ItemDefinition> _treasures;
         private int _nextId = 1;
+
+        /// <summary>下一位顾客的编号（存档用）。</summary>
+        public int NextId
+        {
+            get => _nextId;
+            set => _nextId = System.Math.Max(1, value);
+        }
 
         public CustomerGenerator(GameContent content, ItemFactory itemFactory)
         {
             _content = content;
             _itemFactory = itemFactory;
+            _treasures = content.Items.Where(i => i.IsTreasure).ToList();
         }
 
         public Customer Generate(IRandom rng)
@@ -31,26 +40,36 @@ namespace Pawnshop.Core
                 Expertise = archetype.Expertise,
             };
 
-            var candidates = ItemsInPreferredCategories(archetype);
             if (customer.Intent == CustomerIntent.Buy)
             {
-                customer.WantedCategory = rng.Pick(candidates).Category;
+                // 想买的类别里可以包含珍品所在的类别，玩家可以把手里的珍品拿给他看
+                customer.WantedCategory = rng.Pick(ItemsInPreferredCategories(archetype, includeTreasures: true)).Category;
             }
             else
             {
+                // 珍品只会从配置了 TreasureOfferChance 的顾客（目前只有商人）手里流出，批发市场不卖
+                bool offerTreasure = archetype.TreasureOfferChance > 0f && _treasures.Count > 0
+                                     && rng.Chance(archetype.TreasureOfferChance);
+                var pool = offerTreasure ? _treasures : ItemsInPreferredCategories(archetype, includeTreasures: false);
+
                 // 越稀有的东西越少有人拿来卖
-                var def = rng.PickWeighted(candidates, i => 1f / i.Rarity);
-                customer.OfferedItem = _itemFactory.CreateSecondHand(def, rng);
+                var def = rng.PickWeighted(pool, i => 1f / i.Rarity);
+                customer.OfferedItem = _itemFactory.CreateSecondHand(def, rng, archetype.FakeChanceFactor);
                 customer.WantedCategory = def.Category;
             }
 
             return customer;
         }
 
-        private IReadOnlyList<ItemDefinition> ItemsInPreferredCategories(CustomerArchetype archetype)
+        private IReadOnlyList<ItemDefinition> ItemsInPreferredCategories(CustomerArchetype archetype, bool includeTreasures)
         {
-            var list = _content.Items.Where(i => archetype.PreferredCategories.Contains(i.Category)).ToList();
-            return list.Count > 0 ? list : _content.Items;
+            var list = _content.Items
+                .Where(i => (includeTreasures || !i.IsTreasure) && archetype.PreferredCategories.Contains(i.Category))
+                .ToList();
+            if (list.Count > 0) return list;
+
+            var fallback = _content.Items.Where(i => includeTreasures || !i.IsTreasure).ToList();
+            return fallback.Count > 0 ? fallback : _content.Items;
         }
     }
 }
