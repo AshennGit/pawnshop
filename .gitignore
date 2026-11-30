@@ -41,3 +41,7 @@ Thumbs.db
 # Python 缓存
 __pycache__/
 *.pyc
+
+# 背景音乐不上传（授权未核对，且体积大）；本地保留，clone 后把 mp3 放回 Assets/_Project/Art/Audio/Music/ 即可
+Assets/_Project/Art/Audio/Music/*.mp3
+Assets/_Project/Art/Audio/Music/*.mp3.meta
