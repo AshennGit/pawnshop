@@ -51,7 +51,8 @@ namespace Pawnshop.Runtime.UI
 
             string tag;
             Color tagColor;
-            if (!item.IsAppraised && item.IsTreasure) { tag = "珍品·真伪?"; tagColor = UIColors.Rare; }
+            if (def.IsUnique) { tag = "独一无二"; tagColor = UIColors.Rare; }
+            else if (!item.IsAppraised && item.IsTreasure) { tag = "珍品·真伪?"; tagColor = UIColors.Rare; }
             else if (!item.IsAppraised) { tag = "未鉴定"; tagColor = UIColors.Dim; }
             else if (item.IsFake) { tag = "赝品"; tagColor = UIColors.Danger; }
             else
@@ -66,7 +67,7 @@ namespace Pawnshop.Runtime.UI
             row.SetSelectable("鉴定",
                 CanAppraiseNow(item) ? () => AppraiseFromInventory(item) : (UnityEngine.Events.UnityAction)null);
             row.SetTooltip(() => ItemTooltip.Build(Ctx, item));
-            row.SetRare(item.IsTreasure);
+            row.SetRare(item.IsTreasure || def.IsUnique);
         }
     }
 }

@@ -30,6 +30,19 @@ namespace Pawnshop.Data
         [Tooltip("鉴定难度：每次鉴定的成功率 = 1 − 难度。失败只消耗时间，可以再试")]
         [SerializeField, Range(0f, 0.9f)] private float appraiseDifficulty;
 
+        [Header("特殊")]
+        [Tooltip("食物：只要吃的的剧情来客只看这类货")]
+        [SerializeField] private bool isFood;
+        [Tooltip("独一份：批发市场不卖、也不会有顾客拿来卖，只能通过剧情获得")]
+        [SerializeField] private bool isUnique;
+        [Tooltip("提示框底部的一行小字；留空时显示默认的鉴定提示")]
+        [SerializeField] private string flavor;
+        [Tooltip("指定买家的顾客模板 Id：他不管想买什么类别都会看这件东西，并固定出价（不受预算限制）")]
+        [SerializeField] private string specialBuyerId;
+        [SerializeField, Min(0)] private int specialBuyerPrice;
+        [Tooltip("拿给指定买家看时他说的话")]
+        [SerializeField, TextArea(1, 3)] private string specialBuyerLine;
+
         public string Id => id;
         public string DisplayName => displayName;
         public string Description => description;
@@ -50,6 +63,12 @@ namespace Pawnshop.Data
             IsTreasure = isTreasure,
             FakeValueFactor = fakeValueFactor,
             AppraiseDifficulty = appraiseDifficulty,
+            IsFood = isFood,
+            IsUnique = isUnique,
+            Flavor = flavor ?? "",
+            SpecialBuyerId = specialBuyerId ?? "",
+            SpecialBuyerPrice = specialBuyerPrice,
+            SpecialBuyerLine = specialBuyerLine ?? "",
         };
 
 #if UNITY_EDITOR

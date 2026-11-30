@@ -56,6 +56,16 @@ namespace Pawnshop.Runtime.UI
             var haggle = Session.BeginHaggle(item);
             if (haggle == null) return;
 
+            if (haggle.IsSpecialDeal)
+            {
+                // 点名要的东西：对方直接报出固定价
+                _view.PriceInput = haggle.CurrentCounter.ToString();
+                string line = item.Definition.SpecialBuyerLine;
+                if (!string.IsNullOrEmpty(line)) Ctx.Log(Colored($"  【{customer.DisplayName}】{line}", UIColors.Rare));
+                Refresh();
+                return;
+            }
+
             // 珍品买家一律按正品估价，所以赝品也按正品价开口
             int value = item.IsTreasure ? Session.Market.GetPrice(item.Definition) : item.GetKnownValue(Session.Market);
             _view.PriceInput = Mathf.RoundToInt(value * SellSuggestMarkup).ToString();
@@ -65,7 +75,9 @@ namespace Pawnshop.Runtime.UI
 
         private void Offer()
         {
-            if (!int.TryParse(_view.PriceInput, out int price) || price <= 0)
+            // 0 元只对身无分文的买家有意义（白送），其他时候当作没填
+            bool free = Session.ActiveHaggle != null && Session.ActiveHaggle.AcceptsFreeOffer;
+            if (!int.TryParse(_view.PriceInput, out int price) || price < 0 || (price == 0 && !free))
             {
                 Ctx.Log("请输入有效的价格。");
                 return;
@@ -89,10 +101,12 @@ namespace Pawnshop.Runtime.UI
             bool isBuyer = customer.Intent == CustomerIntent.Buy;
 
             var classColor = UIColors.ForClass(customer.Class);
+            string greeting = customer.Archetype.Greeting;
             _view.SetCustomer(
                 $"{customer.DisplayName} <size=60%><color={UIColors.Tag(classColor)}>· {DisplayText.Class(customer.Class)}</color></size>",
-                isBuyer ? $"想买点{DisplayText.Category(customer.WantedCategory)}类的东西"
-                        : $"想卖掉一件{customer.OfferedItem.Definition.DisplayName}",
+                !string.IsNullOrEmpty(greeting) ? $"“{greeting}”"
+                : isBuyer ? $"想买点{DisplayText.Category(customer.WantedCategory)}类的东西"
+                          : $"想卖掉一件{customer.OfferedItem.Definition.DisplayName}",
                 customer.Archetype.Description,
                 classColor.WithAlpha(0.55f));
 
@@ -167,8 +181,10 @@ namespace Pawnshop.Runtime.UI
                 return;
             }
 
-            var matches = Session.Inventory.Items.Where(i => i.Definition.Category == customer.WantedCategory).ToList();
-            _view.SetWanted($"想买：{DisplayText.Category(customer.WantedCategory)}类　·　从仓库挑一件给他看", matches.Count == 0);
+            var matches = Session.Inventory.Items.Where(i => GameSession.WouldLookAt(customer, i)).ToList();
+            _view.SetWanted(customer.Archetype.WantsFoodOnly
+                ? "想要：吃的　·　从仓库挑一件拿给对方"
+                : $"想买：{DisplayText.Category(customer.WantedCategory)}类　·　从仓库挑一件给他看", matches.Count == 0);
             _view.Choices.SetCount(matches.Count);
             for (int i = 0; i < matches.Count; i++) FillChoice(_view.Choices[i], matches[i], selectable: true);
         }
@@ -178,7 +194,12 @@ namespace Pawnshop.Runtime.UI
             var def = item.Definition;
             string tag = "";
             Color tagColor = UIColors.Dim;
-            if (item.IsTreasure && (!item.IsAppraised || item.IsFake))
+            if (def.IsSpecialBuyer(Session.CurrentCustomer.Archetype))
+            {
+                tag = "对方很感兴趣";
+                tagColor = UIColors.Rare;
+            }
+            else if (item.IsTreasure && (!item.IsAppraised || item.IsFake))
             {
                 // 只提示「对方会不会验货」这种公开信息，卖不卖由玩家自己决定
                 bool checks = Session.Rules.FakeDetectChance(Session.CurrentCustomer.Class) > 0f;
@@ -188,10 +209,12 @@ namespace Pawnshop.Runtime.UI
 
             row.Set(Ctx.ItemIcon(def), UIContext.ItemColor(def), def.DisplayName,
                 $"成本 {item.CostBasis}　·　市价约 {item.GetKnownValue(Session.Market)}", tag, tagColor);
-            row.SetRare(item.IsTreasure);
+            row.SetRare(item.IsTreasure || def.IsUnique);
             row.SetSelectable("拿给他看", selectable ? () => BeginSellToCustomer(item) : (UnityEngine.Events.UnityAction)null);
             row.SetTooltip(() => ItemTooltip.Build(Ctx, item));
         }
+
+        private static string Colored(string text, Color color) => $"<color={UIColors.Tag(color)}>{text}</color>";
 
         private static Color MoodColor(float mood) =>
             mood > 0.5f ? UIColors.Neutral : (mood > 0.25f ? UIColors.Accent : UIColors.Danger);

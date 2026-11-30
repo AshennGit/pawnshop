@@ -24,3 +24,9 @@ MonoBehaviour:
   isTreasure: 0
   fakeValueFactor: 0.15
   appraiseDifficulty: 0
+  isFood: 1
+  isUnique: 0
+  flavor:
+  specialBuyerId:
+  specialBuyerPrice: 0
+  specialBuyerLine:

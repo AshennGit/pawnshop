@@ -13,7 +13,7 @@ namespace Pawnshop.Core.Simulation
 
         public static List<ItemDefinition> CreateItems() => new List<ItemDefinition>
         {
-            Item("ration",      "压缩口粮",       ItemCategory.Supplies, 40,  0.05f, 0f,    1),
+            Food("ration",      "压缩口粮",       ItemCategory.Supplies, 40,  0.05f, 0f,    1),
             Item("water_filter","净水滤芯",       ItemCategory.Supplies, 60,  0.08f, 0f,    1),
             Item("fuel_cell",   "燃料电池",       ItemCategory.Supplies, 120, 0.12f, 0.05f, 2),
             Item("pulse_pistol","旧式脉冲手枪",   ItemCategory.Weapon,   300, 0.15f, 0.10f, 2),
@@ -34,10 +34,37 @@ namespace Pawnshop.Core.Simulation
             Treasure("colony_blackbox", "殖民舰黑匣子",   ItemCategory.Tech,     1500, 0.25f, 0.35f, 5, 0.20f, 0.30f),
             Treasure("armor_core",      "初代动力甲核心", ItemCategory.Weapon,   1200, 0.20f, 0.30f, 4, 0.25f, 0.25f),
             Treasure("seed_sample",     "种子库原种样本", ItemCategory.Supplies, 800,  0.15f, 0.35f, 4, 0.20f, 0.20f),
+
+            // ---- 彩蛋：0 元把食物送给「白原一春」得到的回礼；只有收藏家识货，固定出价 9999 ----
+            new ItemDefinition
+            {
+                Id = ShiraharaTokenId, DisplayName = "白原一春的信物", Category = ItemCategory.Relic,
+                BasePrice = 10, Volatility = 0f, FakeChance = 0f, Rarity = 5, IsUnique = true,
+                Flavor = "一条...鱼？",
+                SpecialBuyerId = "collector", SpecialBuyerPrice = 9999,
+                SpecialBuyerLine = "收藏家的手微微发抖：“这是……她的东西？9999，一分不少，卖给我吧。”",
+            },
         };
+
+        public const string ShiraharaId = "shirahara_ichiharu";
+        public const string ShiraharaTokenId = "shirahara_token";
 
         public static List<CustomerArchetype> CreateArchetypes() => new List<CustomerArchetype>
         {
+            // ================= 剧情来客（彩蛋）：第 2 天固定上门，整局只来一次 =================
+            new CustomerArchetype
+            {
+                Id = ShiraharaId, DisplayName = "白原一春", Class = SocialClass.Scavenger,
+                Description = "瘦瘦小小的女孩，眼睛直勾勾地盯着你的货架",
+                Greeting = "我好饿我好饿我好饿我好饿",
+                FixedDay = 2, SpawnWeight = 0f, BuyChance = 1f, WantsFoodOnly = true,
+                PreferredCategories = { ItemCategory.Supplies },
+                BudgetMin = 0, BudgetMax = 0, GreedMin = 0f, GreedMax = 0f,
+                PatienceMin = 1f, PatienceMax = 1f, Expertise = 0f,
+                FreeFoodRewardItemId = ShiraharaTokenId,
+                FreeFoodThanks = "谢谢你！谢谢你！这个……这个给你，是我最宝贝的东西！",
+            },
+
             // ================= 底层拾荒者：穷、眼力差，看不出珍品真假 =================
             new CustomerArchetype
             {
@@ -164,6 +191,14 @@ namespace Pawnshop.Core.Simulation
             Id = id, DisplayName = name, Category = category, BasePrice = basePrice,
             Volatility = volatility, FakeChance = fakeChance, Rarity = rarity,
         };
+
+        private static ItemDefinition Food(string id, string name, ItemCategory category, int basePrice,
+            float volatility, float fakeChance, int rarity)
+        {
+            var item = Item(id, name, category, basePrice, volatility, fakeChance, rarity);
+            item.IsFood = true;
+            return item;
+        }
 
         private static ItemDefinition Treasure(string id, string name, ItemCategory category, int basePrice,
             float volatility, float fakeChance, int rarity, float fakeValueFactor, float appraiseDifficulty)

@@ -39,11 +39,18 @@ namespace Pawnshop.Core
     ///
     /// 珍品例外：真伪是隐藏标签，谈价时双方都按正品估价（卖家不会自曝赝品，买家要到验货时才细看）；
     /// 买家心理价再乘上所属阶级的珍品倍数（<see cref="GameRules.TreasureAppetite"/>）。是否败露由 GameSession 在成交时判定。
+    ///
+    /// 两个剧情例外：
+    ///   指定买家（<see cref="ItemDefinition.IsSpecialBuyer"/>）：心理价和开口价都固定为 SpecialBuyerPrice，不受预算限制；
+    ///   身无分文的买家（预算为 0）：心理价是 0，玩家可以 0 元成交（白送），开价要钱只会消耗他的耐心。
     /// </summary>
     public sealed class HaggleSession
     {
         public const float BasePatienceCost = 0.08f;
         public const float OvershootPatienceCost = 0.5f;
+
+        /// <summary>对身无分文的买家开价时，按这个「离谱程度」扣耐心（心理价为 0，没法按比例算）。</summary>
+        public const float BrokeBuyerOvershoot = 0.3f;
 
         private readonly float _initialPatience;
         private readonly int _anchor;
@@ -63,6 +70,12 @@ namespace Pawnshop.Core
         public float Mood => MathUtil.Clamp01(Patience / _initialPatience);
         public bool IsFinished { get; private set; }
 
+        /// <summary>这位买家身无分文：可以 0 元成交（白送给他）。</summary>
+        public bool AcceptsFreeOffer => CustomerIsBuying && ReservationPrice == 0;
+
+        /// <summary>这件东西正好是这位顾客点名要的（固定出价，见 <see cref="ItemDefinition.SpecialBuyerPrice"/>）。</summary>
+        public bool IsSpecialDeal { get; }
+
         internal HaggleSession(Customer customer, ItemInstance item, Market market, GameRules rules, IRandom rng)
         {
             Customer = customer ?? throw new ArgumentNullException(nameof(customer));
@@ -70,7 +83,18 @@ namespace Pawnshop.Core
 
             float perceived = PerceiveValue(customer, item, market, rng);
             float reservation, anchor;
-            if (CustomerIsBuying)
+            int minPrice = 1;
+            IsSpecialDeal = CustomerIsBuying && item.Definition.IsSpecialBuyer(customer.Archetype);
+            if (IsSpecialDeal)
+            {
+                reservation = anchor = item.Definition.SpecialBuyerPrice;
+            }
+            else if (CustomerIsBuying && customer.Budget <= 0)
+            {
+                reservation = anchor = 0f;
+                minPrice = 0;
+            }
+            else if (CustomerIsBuying)
             {
                 if (item.IsTreasure && rules != null) perceived *= rules.TreasureAppetite(customer.Class);
                 reservation = Math.Min(customer.Budget, perceived * (1.15f + 0.4f * customer.Urgency - 0.2f * customer.Greed));
@@ -82,8 +106,8 @@ namespace Pawnshop.Core
                 anchor = reservation * (1.35f + 0.2f * customer.Greed);
             }
 
-            ReservationPrice = Math.Max(1, MathUtil.RoundToInt(reservation));
-            _anchor = Math.Max(1, MathUtil.RoundToInt(anchor));
+            ReservationPrice = Math.Max(minPrice, MathUtil.RoundToInt(reservation));
+            _anchor = Math.Max(minPrice, MathUtil.RoundToInt(anchor));
             CurrentCounter = _anchor;
             Patience = _initialPatience = Math.Max(0.01f, customer.Patience);
         }
@@ -108,15 +132,17 @@ namespace Pawnshop.Core
 
         internal HaggleResult Offer(int price)
         {
-            if (IsFinished || price <= 0) return HaggleResult.Invalid(Mood);
+            // 0 元只对身无分文的买家有效（白送），其他情况都是无效报价
+            if (IsFinished || price < 0 || (price == 0 && !AcceptsFreeOffer)) return HaggleResult.Invalid(Mood);
 
             bool acceptable = CustomerIsBuying ? price <= ReservationPrice : price >= ReservationPrice;
             if (acceptable) return Finish(price);
 
             Round++;
-            float overshoot = CustomerIsBuying
-                ? (float)price / ReservationPrice - 1f
-                : (float)ReservationPrice / price - 1f;
+            float overshoot;
+            if (!CustomerIsBuying) overshoot = (float)ReservationPrice / price - 1f;
+            else if (ReservationPrice == 0) overshoot = BrokeBuyerOvershoot;
+            else overshoot = (float)price / ReservationPrice - 1f;
             Patience -= BasePatienceCost + overshoot * OvershootPatienceCost;
 
             if (Patience <= 0f)

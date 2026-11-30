@@ -70,6 +70,12 @@ namespace Pawnshop.Editor.Tools
                     so.FindProperty("isTreasure").boolValue = def.IsTreasure;
                     so.FindProperty("fakeValueFactor").floatValue = def.FakeValueFactor;
                     so.FindProperty("appraiseDifficulty").floatValue = def.AppraiseDifficulty;
+                    so.FindProperty("isFood").boolValue = def.IsFood;
+                    so.FindProperty("isUnique").boolValue = def.IsUnique;
+                    so.FindProperty("flavor").stringValue = def.Flavor;
+                    so.FindProperty("specialBuyerId").stringValue = def.SpecialBuyerId;
+                    so.FindProperty("specialBuyerPrice").intValue = def.SpecialBuyerPrice;
+                    so.FindProperty("specialBuyerLine").stringValue = def.SpecialBuyerLine;
                 }));
             }
 
@@ -97,6 +103,11 @@ namespace Pawnshop.Editor.Tools
                     so.FindProperty("patienceMin").floatValue = a.PatienceMin;
                     so.FindProperty("patienceMax").floatValue = a.PatienceMax;
                     so.FindProperty("expertise").floatValue = a.Expertise;
+                    so.FindProperty("fixedDay").intValue = a.FixedDay;
+                    so.FindProperty("greeting").stringValue = a.Greeting;
+                    so.FindProperty("wantsFoodOnly").boolValue = a.WantsFoodOnly;
+                    so.FindProperty("freeFoodRewardItemId").stringValue = a.FreeFoodRewardItemId;
+                    so.FindProperty("freeFoodThanks").stringValue = a.FreeFoodThanks;
                 }));
             }
 

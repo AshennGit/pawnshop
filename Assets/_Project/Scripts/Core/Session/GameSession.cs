@@ -17,6 +17,7 @@ namespace Pawnshop.Core
         private readonly Queue<Customer> _customerQueue = new Queue<Customer>();
         private readonly List<DayReport> _history = new List<DayReport>();
         private readonly List<string> _firedIncidents = new List<string>();
+        private readonly List<string> _metVisitors = new List<string>();
 
         /// <summary>今天的事件额外带来的顾客数，开门时加进队列。</summary>
         private int _bonusCustomers;
@@ -66,8 +67,8 @@ namespace Pawnshop.Core
 
         // ================= 早上：进货 =================
 
-        /// <summary>批发市场有没有这种货：珍品不走批发，只能从商人手里收。</summary>
-        public static bool IsSoldWholesale(ItemDefinition item) => item != null && !item.IsTreasure;
+        /// <summary>批发市场有没有这种货：珍品不走批发，只能从商人手里收；独一份的剧情物品更不会有。</summary>
+        public static bool IsSoldWholesale(ItemDefinition item) => item != null && !item.IsTreasure && !item.IsUnique;
 
         public bool CanBuyWholesale(ItemDefinition item) =>
             Phase == DayPhase.Morning && ActiveIncident == null && IsSoldWholesale(item) && !Inventory.IsFull
@@ -94,6 +95,15 @@ namespace Pawnshop.Core
 
             SetMinutes(Rules.MinutesPerDay);
             _customerQueue.Clear();
+
+            // 剧情来客：到了约定的日子排第一个上门，记下来以后不再出现（整局只来一次，额外算，不占普通顾客的名额）
+            foreach (var archetype in Content.Archetypes)
+            {
+                if (!archetype.IsScripted || archetype.FixedDay > Day || _metVisitors.Contains(archetype.Id)) continue;
+                _metVisitors.Add(archetype.Id);
+                _customerQueue.Enqueue(_customerGenerator.Generate(archetype, _rng));
+            }
+
             int count = Rules.CustomersPerDay + _bonusCustomers;
             _bonusCustomers = 0;
             for (int i = 0; i < count; i++)
@@ -134,6 +144,22 @@ namespace Pawnshop.Core
             return success;
         }
 
+        /// <summary>本局已经上过门的剧情来客（顾客模板 Id）。</summary>
+        public IReadOnlyList<string> MetVisitors => _metVisitors;
+
+        /// <summary>
+        /// 来买东西的顾客愿不愿意看这件货：一般要属于他想买的类别；只要食物的来客只看食物；
+        /// 指定买家（<see cref="ItemDefinition.SpecialBuyerId"/>）不管今天想买什么都会看。
+        /// </summary>
+        public static bool WouldLookAt(Customer customer, ItemInstance item)
+        {
+            if (customer == null || item == null || customer.Intent != CustomerIntent.Buy) return false;
+            var def = item.Definition;
+            if (def.IsSpecialBuyer(customer.Archetype)) return true;
+            if (customer.Archetype.WantsFoodOnly) return def.IsFood;
+            return def.Category == customer.WantedCategory;
+        }
+
         /// <summary>
         /// 开始和当前顾客砍价。
         /// 顾客来买：item 必须是仓库里、且属于顾客想要类别的物品；
@@ -146,8 +172,7 @@ namespace Pawnshop.Core
 
             if (CurrentCustomer.Intent == CustomerIntent.Buy)
             {
-                if (item == null || !Inventory.Contains(item) || item.Definition.Category != CurrentCustomer.WantedCategory)
-                    return null;
+                if (!Inventory.Contains(item) || !WouldLookAt(CurrentCustomer, item)) return null;
             }
             else
             {
@@ -267,6 +292,20 @@ namespace Pawnshop.Core
             Today.Deals++;
             Events.Publish(new InventoryChangedEvent(Inventory.Count));
             Events.Publish(new DealClosedEvent(haggle.Customer, item, price, profit));
+
+            if (haggle.CustomerIsBuying && price == 0 && item.Definition.IsFood) GiveFreeFoodReward(haggle.Customer);
+        }
+
+        /// <summary>0 元把食物送给配置了回礼的来客：对方回赠一件物品（刚卖掉一件，仓库一定有空位）。</summary>
+        private void GiveFreeFoodReward(Customer customer)
+        {
+            var def = Content.FindItem(customer.Archetype.FreeFoodRewardItemId);
+            if (def == null || Inventory.IsFull) return;
+
+            var gift = _itemFactory.CreateGift(def, _rng, appraised: true, cost: 0);
+            Inventory.Add(gift);
+            Events.Publish(new InventoryChangedEvent(Inventory.Count));
+            Events.Publish(new GiftReceivedEvent(customer, gift));
         }
 
         private void FinishCustomer(bool dealt)
@@ -563,6 +602,7 @@ namespace Pawnshop.Core
                 NextCustomerId = _customerGenerator.NextId,
             };
             s.FiredIncidents.AddRange(_firedIncidents);
+            s.MetVisitors.AddRange(_metVisitors);
             foreach (var item in Inventory.Items) s.Inventory.Add(_itemFactory.ToSnapshot(item));
             s.Market.AddRange(Market.CreateSnapshot());
             foreach (var r in _history) s.History.Add(ToSnapshot(r));
@@ -593,6 +633,8 @@ namespace Pawnshop.Core
             session.Market.Restore(s.Market);
             foreach (var id in s.FiredIncidents ?? new List<string>())
                 if (!string.IsNullOrEmpty(id) && !session._firedIncidents.Contains(id)) session._firedIncidents.Add(id);
+            foreach (var id in s.MetVisitors ?? new List<string>())
+                if (!string.IsNullOrEmpty(id) && !session._metVisitors.Contains(id)) session._metVisitors.Add(id);
 
             foreach (var item in s.Inventory ?? new List<ItemSnapshot>())
             {

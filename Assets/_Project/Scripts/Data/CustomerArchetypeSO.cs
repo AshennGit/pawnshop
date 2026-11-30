@@ -39,6 +39,17 @@ namespace Pawnshop.Data
         [Tooltip("赝品率 = 商品赝品率 × 该系数，黑市的货更不干净")]
         [SerializeField, Range(0f, 3f)] private float fakeChanceFactor = 1f;
 
+        [Header("剧情来客（彩蛋 NPC）")]
+        [Tooltip("大于 0：不参与随机抽取，从这一天起第一个营业日排第一个上门，整局只来一次。0 = 普通顾客")]
+        [SerializeField, Min(0)] private int fixedDay;
+        [Tooltip("到店时说的第一句话；留空则显示「想买点××类的东西」")]
+        [SerializeField, TextArea(1, 2)] private string greeting;
+        [Tooltip("只要食物（商品上勾了「食物」的才看）")]
+        [SerializeField] private bool wantsFoodOnly;
+        [Tooltip("玩家 0 元把食物卖给他时回赠的物品 Id；留空 = 没有回礼。想让他能 0 元成交，预算要设成 0")]
+        [SerializeField] private string freeFoodRewardItemId;
+        [SerializeField, TextArea(1, 3)] private string freeFoodThanks;
+
         public string Id => id;
         public SocialClass Class => socialClass;
         public string DisplayName => displayName;
@@ -62,6 +73,11 @@ namespace Pawnshop.Data
             Expertise = expertise,
             TreasureOfferChance = treasureOfferChance,
             FakeChanceFactor = fakeChanceFactor,
+            FixedDay = fixedDay,
+            Greeting = greeting ?? "",
+            WantsFoodOnly = wantsFoodOnly,
+            FreeFoodRewardItemId = freeFoodRewardItemId ?? "",
+            FreeFoodThanks = freeFoodThanks ?? "",
         };
 
 #if UNITY_EDITOR

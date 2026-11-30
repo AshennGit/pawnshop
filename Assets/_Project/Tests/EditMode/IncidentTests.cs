@@ -60,7 +60,8 @@ namespace Pawnshop.Tests
             Assert.IsNull(s.ActiveIncident);
 
             s.OpenShop();
-            Assert.AreEqual(s.Rules.CustomersPerDay + 3, s.CustomersWaiting + 1); // +1 = 已经在柜台前的那位
+            int visitors = s.Content.Archetypes.Count(a => a.FixedDay == 2); // 第 2 天固定上门的剧情来客（白原一春）额外算
+            Assert.AreEqual(s.Rules.CustomersPerDay + 3 + visitors, s.CustomersWaiting + 1); // +1 = 已经在柜台前的那位
         }
 
         [Test]

@@ -14,7 +14,8 @@ namespace Pawnshop.Core
     {
         /// <summary>快照格式版本，结构变化时递增，读档时据此判断能否兼容。</summary>
         /// 2：加入每日事件（FiredIncidents、DayReport 的事件字段）；版本 1 的存档可以直接读，缺的字段取默认值。
-        public const int CurrentVersion = 2;
+        /// 3：加入剧情来客（MetVisitors）；旧存档读进来当作还没见过，到日子会照常上门。
+        public const int CurrentVersion = 3;
 
         public int Version = CurrentVersion;
 
@@ -37,6 +38,9 @@ namespace Pawnshop.Core
 
         /// <summary>本局出现过的事件 Id。</summary>
         public List<string> FiredIncidents = new List<string>();
+
+        /// <summary>本局已经上过门的剧情来客（顾客模板 Id），保证整局只来一次。</summary>
+        public List<string> MetVisitors = new List<string>();
     }
 
     [Serializable]

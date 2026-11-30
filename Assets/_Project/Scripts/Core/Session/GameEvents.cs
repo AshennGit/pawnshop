@@ -87,6 +87,14 @@ namespace Pawnshop.Core
         }
     }
 
+    /// <summary>0 元把食物送给剧情来客后，对方回赠了一件物品（已放进仓库）。</summary>
+    public readonly struct GiftReceivedEvent
+    {
+        public readonly Customer Customer;
+        public readonly ItemInstance Item;
+        public GiftReceivedEvent(Customer customer, ItemInstance item) { Customer = customer; Item = item; }
+    }
+
     public readonly struct DayEndedEvent
     {
         public readonly DayReport Report;

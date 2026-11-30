@@ -10,6 +10,7 @@ namespace Pawnshop.Runtime.UI
             Listen<CustomerArrivedEvent>(OnCustomerArrived);
             Listen<HaggleRoundEvent>(OnHaggleRound);
             Listen<DealClosedEvent>(OnDealClosed);
+            Listen<GiftReceivedEvent>(OnGiftReceived);
             Listen<ItemAppraisedEvent>(OnAppraised);
             Listen<FakeExposedEvent>(OnExposed);
             Listen<DayEndedEvent>(OnDayEnded);
@@ -64,7 +65,9 @@ namespace Pawnshop.Runtime.UI
         {
             var c = e.Customer;
             string who = $"【{c.DisplayName}<size=80%><color={UIColors.Tag(UIColors.ForClass(c.Class))}>·{DisplayText.Class(c.Class)}</color></size>】";
-            if (c.Intent == CustomerIntent.Buy)
+            if (!string.IsNullOrEmpty(c.Archetype.Greeting))
+                Ctx.Log($"{who}：“{c.Archetype.Greeting}”");
+            else if (c.Intent == CustomerIntent.Buy)
                 Ctx.Log($"{who}想买点{DisplayText.Category(c.WantedCategory)}类的东西。");
             else if (c.OfferedItem.IsTreasure)
                 Ctx.Log($"{who}神神秘秘地拿出一件珍品：{Colored(c.OfferedItem.Definition.DisplayName, UIColors.Rare)}。");
@@ -77,7 +80,9 @@ namespace Pawnshop.Runtime.UI
             switch (e.Result.Outcome)
             {
                 case HaggleOutcome.Countered:
-                    Ctx.Log($"  对方还价 {e.Result.Price}（{DisplayText.Mood(e.Result.Mood)}）");
+                    Ctx.Log(e.Haggle.AcceptsFreeOffer
+                        ? $"  对方翻遍了口袋，一个子儿也掏不出来……（{DisplayText.Mood(e.Result.Mood)}）"
+                        : $"  对方还价 {e.Result.Price}（{DisplayText.Mood(e.Result.Mood)}）");
                     break;
                 case HaggleOutcome.Left:
                     Ctx.Log(Colored("  对方摇摇头走了。", UIColors.Danger));
@@ -87,9 +92,21 @@ namespace Pawnshop.Runtime.UI
 
         private void OnDealClosed(DealClosedEvent e)
         {
+            if (e.Customer.Intent == CustomerIntent.Buy && e.Price == 0)
+            {
+                Ctx.Log(Colored($"  你把{e.Item.Definition.DisplayName}白送给了对方。", UIColors.Accent));
+                return;
+            }
             Ctx.Log(e.Customer.Intent == CustomerIntent.Buy
                 ? Colored($"  成交！卖出{e.Item.Definition.DisplayName}，收入 {e.Price}，利润 {e.Profit:+0;-0;0}", UIColors.Positive)
                 : Colored($"  成交！以 {e.Price} 收下{e.Item.Definition.DisplayName}", UIColors.Positive));
+        }
+
+        private void OnGiftReceived(GiftReceivedEvent e)
+        {
+            string thanks = e.Customer.Archetype.FreeFoodThanks;
+            if (!string.IsNullOrEmpty(thanks)) Ctx.Log(Colored($"  【{e.Customer.DisplayName}】“{thanks}”", UIColors.Accent));
+            Ctx.Log(Colored($"  获得特殊物品：{e.Item.Definition.DisplayName}", UIColors.Rare));
         }
 
         private static string Colored(string text, UnityEngine.Color color) => $"<color={UIColors.Tag(color)}>{text}</color>";

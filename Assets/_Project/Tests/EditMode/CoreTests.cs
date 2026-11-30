@@ -540,4 +540,250 @@ namespace Pawnshop.Tests
             Assert.Throws<SnapshotException>(() => GameSession.Restore(content, snapshot));
         }
     }
+
+    /// <summary>彩蛋 NPC「白原一春」：第 2 天固定上门、整局只来一次；0 元送她食物得到信物，信物卖给收藏家固定 9999。</summary>
+    public class ScriptedVisitorTests
+    {
+        private const string Shirahara = SampleContent.ShiraharaId;
+        private const string Token = SampleContent.ShiraharaTokenId;
+
+        /// <summary>示例商品和顾客，但不带每日事件（事件可能卡住开门、或者随机丢掉仓库里的补给）。</summary>
+        private static GameSession NewSession(int seed = 1) =>
+            new GameSession(new GameContent(new GameRules(), SampleContent.CreateItems(), SampleContent.CreateArchetypes()), seed);
+
+        /// <summary>送走今天剩下的所有顾客，进入第二天早上。</summary>
+        private static void FinishDay(GameSession s)
+        {
+            while (s.Phase == DayPhase.Business) s.DismissCustomer();
+            if (s.Phase == DayPhase.Evening) s.StartNextDay();
+        }
+
+        /// <summary>第 1 天进一份口粮，第 2 天开门：此时柜台前应该就是白原一春。</summary>
+        private static (GameSession s, ItemInstance ration) MeetShirahara(int seed = 1)
+        {
+            var s = NewSession(seed);
+            Assert.IsTrue(s.BuyWholesale(s.Content.FindItem("ration")));
+            var ration = s.Inventory.Items.Last();
+            s.OpenShop();
+            FinishDay(s);
+            Assert.AreEqual(2, s.Day);
+            s.OpenShop();
+            Assert.AreEqual(Shirahara, s.CurrentCustomer.Archetype.Id, "第 2 天第一位顾客应该是白原一春");
+            return (s, ration);
+        }
+
+        [Test]
+        public void Shirahara_ComesOnDay2_AsFirstCustomer_OnlyOnce()
+        {
+            for (int seed = 0; seed < 20; seed++)
+            {
+                var s = NewSession(seed);
+                var visits = new List<(int day, int order)>();
+                int order = 0;
+                s.Events.Subscribe<PhaseChangedEvent>(e => { if (e.Phase == DayPhase.Business) order = 0; });
+                s.Events.Subscribe<CustomerArrivedEvent>(e =>
+                {
+                    order++;
+                    if (e.Customer.Archetype.Id == Shirahara) visits.Add((s.Day, order));
+                });
+
+                for (int day = 1; day <= 6 && s.Phase == DayPhase.Morning; day++)
+                {
+                    s.OpenShop();
+                    FinishDay(s);
+                }
+
+                Assert.AreEqual(1, visits.Count, $"seed {seed}：整局只来一次");
+                Assert.AreEqual((2, 1), visits[0], $"seed {seed}：第 2 天第一个上门");
+            }
+        }
+
+        [Test]
+        public void Shirahara_ComesOnlyWithScriptedFlag_NotFromRandomPool()
+        {
+            var s = NewSession(3);
+            s.OpenShop();
+            Assert.AreNotEqual(Shirahara, s.CurrentCustomer.Archetype.Id);
+            Assert.That(s.MetVisitors, Is.Empty, "第 1 天还没来");
+        }
+
+        [Test]
+        public void FreeFood_GivesToken()
+        {
+            var (s, ration) = MeetShirahara();
+            int money = s.Money;
+            GiftReceivedEvent? gift = null;
+            s.Events.Subscribe<GiftReceivedEvent>(e => gift = e);
+
+            var haggle = s.BeginHaggle(ration);
+            Assert.IsNotNull(haggle);
+            Assert.IsTrue(haggle.AcceptsFreeOffer);
+
+            var result = s.Offer(0);
+            Assert.AreEqual(HaggleOutcome.Accepted, result.Outcome);
+            Assert.AreEqual(money, s.Money, "白送，钱不变");
+            Assert.IsFalse(s.Inventory.Contains(ration));
+
+            var token = s.Inventory.Items.SingleOrDefault(i => i.Definition.Id == Token);
+            Assert.IsNotNull(token, "得到了白原一春的信物");
+            Assert.IsTrue(token.IsAppraised);
+            Assert.IsFalse(token.IsFake);
+            Assert.IsNotNull(gift);
+            Assert.AreEqual(Token, gift.Value.Item.Definition.Id);
+            Assert.AreEqual("一条...鱼？", token.Definition.Flavor);
+        }
+
+        [Test]
+        public void AskingMoney_OnlyCostsPatience_AndAcceptingHerZeroCounterStillGivesToken()
+        {
+            var (s, ration) = MeetShirahara();
+            s.BeginHaggle(ration);
+
+            var result = s.Offer(40);
+            Assert.AreEqual(HaggleOutcome.Countered, result.Outcome);
+            Assert.AreEqual(0, result.Price, "身无分文，只能还价 0");
+            Assert.Less(result.Mood, 1f);
+
+            Assert.AreEqual(HaggleOutcome.Accepted, s.AcceptCounter().Outcome);
+            Assert.IsTrue(s.Inventory.Items.Any(i => i.Definition.Id == Token));
+        }
+
+        [Test]
+        public void Shirahara_OnlyLooksAtFood()
+        {
+            var s = NewSession();
+            Assert.IsTrue(s.BuyWholesale(s.Content.FindItem("water_filter"))); // 同是补给类，但不是吃的
+            var filter = s.Inventory.Items.Last();
+            s.OpenShop();
+            FinishDay(s);
+            s.OpenShop();
+            Assert.AreEqual(Shirahara, s.CurrentCustomer.Archetype.Id);
+            Assert.IsNull(s.BeginHaggle(filter));
+        }
+
+        [Test]
+        public void ZeroPrice_IsInvalid_ForNormalBuyers()
+        {
+            var s = NewSession();
+            Assert.IsTrue(s.BuyWholesale(s.Content.FindItem("ration")));
+            var ration = s.Inventory.Items.Last();
+            s.OpenShop();
+            // 找一位能看补给的普通买家
+            for (int guard = 0; guard < 50 && s.Phase == DayPhase.Business; guard++)
+            {
+                var c = s.CurrentCustomer;
+                if (GameSession.WouldLookAt(c, ration) && s.BeginHaggle(ration) != null)
+                {
+                    Assert.IsFalse(s.ActiveHaggle.AcceptsFreeOffer);
+                    Assert.AreEqual(HaggleOutcome.Invalid, s.Offer(0).Outcome);
+                    return;
+                }
+                s.DismissCustomer();
+            }
+            Assert.Inconclusive("这个种子第 1 天没有想买补给的顾客");
+        }
+
+        [Test]
+        public void Token_IsNotSoldWholesale_AndNoCustomerOffersIt()
+        {
+            var s = NewSession();
+            var token = s.Content.FindItem(Token);
+            Assert.IsFalse(GameSession.IsSoldWholesale(token));
+            Assert.IsFalse(s.BuyWholesale(token));
+
+            for (int seed = 0; seed < 100; seed++)
+            {
+                var x = NewSession(seed);
+                x.OpenShop();
+                while (x.Phase == DayPhase.Business)
+                {
+                    Assert.AreNotEqual(Token, x.CurrentCustomer.OfferedItem?.Definition.Id);
+                    x.DismissCustomer();
+                }
+            }
+        }
+
+        [Test]
+        public void Collector_PaysExactly9999_ForToken_WhateverHeWants()
+        {
+            var items = new List<ItemDefinition>
+            {
+                SampleContent.CreateItems().Single(i => i.Id == Token),
+                new ItemDefinition { Id = "blade", DisplayName = "刀", Category = ItemCategory.Weapon, BasePrice = 100, Rarity = 1 },
+            };
+            var collector = new CustomerArchetype
+            {
+                Id = "collector", DisplayName = "收藏家", Class = SocialClass.Tycoon, BuyChance = 1f,
+                PreferredCategories = { ItemCategory.Weapon }, // 今天想买的是武器，不是古物
+                BudgetMin = 100, BudgetMax = 100, PatienceMin = 1f, PatienceMax = 1f, Expertise = 0.9f,
+            };
+            var s = new GameSession(new GameContent(new GameRules(), items, new[] { collector }), 1);
+            var token = new ItemInstance(999, s.Content.FindItem(Token), 1f, isFake: false, isAppraised: true, costBasis: 0);
+            s.Inventory.Add(token);
+            s.OpenShop();
+
+            Assert.AreEqual(ItemCategory.Weapon, s.CurrentCustomer.WantedCategory);
+            var haggle = s.BeginHaggle(token);
+            Assert.IsNotNull(haggle, "收藏家不管想买什么都会看信物");
+            Assert.IsTrue(haggle.IsSpecialDeal);
+            Assert.AreEqual(9999, haggle.CurrentCounter, "开口就是 9999，不受 100 的预算限制");
+
+            Assert.AreEqual(HaggleOutcome.Countered, s.Offer(20000).Outcome, "多要也不加价");
+            Assert.AreEqual(9999, s.ActiveHaggle.CurrentCounter);
+
+            int money = s.Money;
+            var result = s.AcceptCounter();
+            Assert.AreEqual(HaggleOutcome.Accepted, result.Outcome);
+            Assert.AreEqual(9999, result.Price);
+            Assert.AreEqual(money + 9999 - s.Today.RentPaid, s.Money);
+        }
+
+        [Test]
+        public void OtherBuyers_DoNotGetSpecialPrice()
+        {
+            var token = SampleContent.CreateItems().Single(i => i.Id == Token);
+            var other = new CustomerArchetype { Id = "mine_baron" };
+            Assert.IsFalse(token.IsSpecialBuyer(other));
+            Assert.IsTrue(token.IsSpecialBuyer(new CustomerArchetype { Id = "collector" }));
+        }
+
+        [Test]
+        public void SaveLoad_RemembersShiraharaAlreadyCame()
+        {
+            var (s, _) = MeetShirahara();
+            FinishDay(s); // 第 3 天早上
+            // 存档只能在晚上拍：开门、送走所有人，停在第 3 天晚上
+            s.OpenShop();
+            while (s.Phase == DayPhase.Business) s.DismissCustomer();
+
+            var snapshot = s.CreateSnapshot();
+            CollectionAssert.Contains(snapshot.MetVisitors, Shirahara);
+
+            var restored = GameSession.Restore(s.Content, snapshot);
+            bool cameAgain = false;
+            restored.Events.Subscribe<CustomerArrivedEvent>(e => cameAgain |= e.Customer.Archetype.Id == Shirahara);
+            restored.StartNextDay();
+            for (int day = 0; day < 3 && restored.Phase == DayPhase.Morning; day++)
+            {
+                restored.OpenShop();
+                FinishDay(restored);
+            }
+            Assert.IsFalse(cameAgain);
+        }
+
+        [Test]
+        public void OldSave_WithoutMetVisitors_SheStillComesLater()
+        {
+            var s = NewSession();
+            s.OpenShop();
+            while (s.Phase == DayPhase.Business) s.DismissCustomer();
+            var snapshot = s.CreateSnapshot();
+            snapshot.MetVisitors = null; // 模拟旧版本存档没有这个字段
+
+            var restored = GameSession.Restore(s.Content, snapshot);
+            restored.StartNextDay();
+            restored.OpenShop();
+            Assert.AreEqual(Shirahara, restored.CurrentCustomer.Archetype.Id);
+        }
+    }
 }

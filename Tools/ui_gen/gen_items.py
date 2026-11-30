@@ -253,6 +253,32 @@ def old_coin():
     return c.result()
 
 
+# ---------------------------------------------------------------- 彩蛋
+
+def shirahara_token():
+    """白原一春的信物：系着绳圈的小鱼挂坠（「一条...鱼？」）。"""
+    c = canvas()
+    # 鱼身：上下两段弧线围成的梭形，鱼头朝左
+    upper = arc_pts(64, 98, 50, 222, 318)
+    lower = arc_pts(64, 30, 50, 42, 138)
+    body = upper + lower
+    c.line(closed(body), S)
+    # 鱼尾：身后的燕尾
+    tail_root = (101, 64)
+    c.line(closed([tail_root, (118, 48), (112, 64), (118, 80)]), S)
+    c.line([(96, 64), tail_root], S)
+    # 鱼眼和鳃
+    c.ellipse(40, 60, 5, fill=WHITE)
+    c.line(arc_pts(40, 64, 16, -40, 40, 8), 3)
+    # 鳞片：三道小弧
+    for x in (62, 74, 86):
+        c.line(arc_pts(x - 10, 64, 10, -50, 50, 8), 3)
+    # 挂绳：鱼背上的绳圈
+    c.ellipse(64, 22, 9, outline=WHITE, width=4)
+    c.line([(64, 31), (64, 48)], 4)
+    return c.result()
+
+
 ITEMS = [
     ("ration", "压缩口粮", "Supplies", ration),
     ("water_filter", "净水滤芯", "Supplies", water_filter),
@@ -266,6 +292,7 @@ ITEMS = [
     ("pocket_watch", "旧纪元怀表", "Relic", pocket_watch),
     ("star_chart", "星图残片", "Relic", star_chart),
     ("old_coin", "古代硬币", "Relic", old_coin),
+    ("shirahara_token", "白原一春的信物", "Relic", shirahara_token),
 ]
 
 

@@ -63,6 +63,9 @@ namespace Pawnshop.Runtime.UI
 
             Line(sb, "行情", Volatility(def.Volatility), last: true);
 
+            // 剧情物品的一行小字盖掉默认提示
+            if (!string.IsNullOrEmpty(def.Flavor)) footer = def.Flavor;
+
             return new TooltipContent
             {
                 Icon = ctx.ItemIcon(def),
@@ -70,7 +73,8 @@ namespace Pawnshop.Runtime.UI
                 Title = def.DisplayName,
                 TitleColor = UIContext.ItemColor(def),
                 Subtitle = $"{DisplayText.Category(def.Category)}类　{Stars(def.Rarity)}" +
-                           (def.IsTreasure ? $"　{Colored("珍品", UIColors.Rare)}" : ""),
+                           (def.IsTreasure ? $"　{Colored("珍品", UIColors.Rare)}" : "") +
+                           (def.IsUnique ? $"　{Colored("独一无二", UIColors.Rare)}" : ""),
                 Body = sb.ToString(),
                 Footer = footer,
             };

@@ -58,6 +58,12 @@ namespace Pawnshop.Core
                 if (item.Rarity < 1) errors.Add($"{label}：稀有度至少为 1");
                 if (item.FakeValueFactor <= 0f || item.FakeValueFactor > 1f) errors.Add($"{label}：赝品价值系数应在 (0, 1]");
                 if (item.AppraiseDifficulty < 0f || item.AppraiseDifficulty >= 1f) errors.Add($"{label}：鉴定难度应在 [0, 1)");
+                if (!string.IsNullOrEmpty(item.SpecialBuyerId))
+                {
+                    if (item.SpecialBuyerPrice <= 0) errors.Add($"{label}：指定了买家，但买家出价不大于 0");
+                    if (!Archetypes.Any(a => a != null && a.Id == item.SpecialBuyerId))
+                        errors.Add($"{label}：指定的买家 [{item.SpecialBuyerId}] 不存在");
+                }
             }
 
             if (Rules.JailDays < 0) errors.Add("规则：拘留天数不能为负");
@@ -78,7 +84,13 @@ namespace Pawnshop.Core
                     errors.Add($"{label}：没有偏好类别");
                 else if (!a.PreferredCategories.Any(c => Items.Any(i => i != null && i.Category == c)))
                     errors.Add($"{label}：偏好类别下没有任何商品");
+                if (a.FixedDay < 0) errors.Add($"{label}：固定登场天数不能为负");
+                if (a.WantsFoodOnly && !Items.Any(i => i != null && i.IsFood && !i.IsUnique))
+                    errors.Add($"{label}：只要食物，但没有任何食物类商品");
+                if (!string.IsNullOrEmpty(a.FreeFoodRewardItemId) && FindItem(a.FreeFoodRewardItemId) == null)
+                    errors.Add($"{label}：回礼物品 [{a.FreeFoodRewardItemId}] 不存在");
             }
+            if (!Archetypes.Any(a => a != null && !a.IsScripted)) errors.Add("没有可以随机出现的普通顾客（全是剧情来客）");
 
             if (Rules.IncidentChancePerDay < 0f || Rules.IncidentChancePerDay > 1f) errors.Add("规则：每日事件概率应在 0~1");
             var incidentIds = new HashSet<string>();

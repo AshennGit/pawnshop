@@ -43,6 +43,26 @@ namespace Pawnshop.Core
         /// <summary>鉴定难度 0~1：每次鉴定的成功率 = 1 − 难度。失败只消耗时间，可以再试。</summary>
         public float AppraiseDifficulty { get; set; }
 
+        /// <summary>食物（饥饿的来客只要这类东西）。</summary>
+        public bool IsFood { get; set; }
+
+        /// <summary>独一份：批发市场不卖、也不会有顾客拿来卖，只能通过剧情拿到。</summary>
+        public bool IsUnique { get; set; }
+
+        /// <summary>提示框底部的一行小字；留空时显示默认的鉴定提示。</summary>
+        public string Flavor { get; set; } = "";
+
+        /// <summary>
+        /// 指定买家（顾客模板 Id）：这位顾客不管今天想买什么类别都会看这件东西，并且固定出价 <see cref="SpecialBuyerPrice"/>，
+        /// 不受预算限制。拿给他看时显示 <see cref="SpecialBuyerLine"/>。
+        /// </summary>
+        public string SpecialBuyerId { get; set; } = "";
+        public int SpecialBuyerPrice { get; set; }
+        public string SpecialBuyerLine { get; set; } = "";
+
+        public bool IsSpecialBuyer(CustomerArchetype archetype) =>
+            archetype != null && SpecialBuyerPrice > 0 && !string.IsNullOrEmpty(SpecialBuyerId) && archetype.Id == SpecialBuyerId;
+
         /// <summary>赝品的参考价（按标准品质）。</summary>
         public int FakeReferencePrice(Market market) =>
             System.Math.Max(1, MathUtil.RoundToInt(market.GetPrice(this) * FakeValueFactor));

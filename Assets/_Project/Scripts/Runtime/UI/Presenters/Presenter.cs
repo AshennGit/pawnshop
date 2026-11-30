@@ -52,7 +52,7 @@ namespace Pawnshop.Runtime.UI
 
         /// <summary>珍品用紫色，古物用琥珀色，其他用青色。</summary>
         public static Color ItemColor(ItemDefinition item) =>
-            item.IsTreasure ? UIColors.Rare : (item.Category == ItemCategory.Relic ? UIColors.Accent : UIColors.Primary);
+            item.IsTreasure || item.IsUnique ? UIColors.Rare : (item.Category == ItemCategory.Relic ? UIColors.Accent : UIColors.Primary);
     }
 
     /// <summary>

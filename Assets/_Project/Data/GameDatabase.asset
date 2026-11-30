@@ -54,6 +54,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 233980d4776b8ac429390c9c163d2fa4, type: 2}
   - {fileID: 11400000, guid: fb1250e85fe5ea74ca954d4a409f13bc, type: 2}
   - {fileID: 11400000, guid: 7bf3be5c644750d449ca1f5a0de6461b, type: 2}
+  - {fileID: 11400000, guid: f2d34e4b7bea44819b0379c8f34936d2, type: 2}
   archetypes:
   - {fileID: 11400000, guid: 2e37221ad9e4ffe4183bb967dcaa44af, type: 2}
   - {fileID: 11400000, guid: 93ccdbecf95c12f48a58f969e52310e7, type: 2}
@@ -67,6 +68,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 4572c558da1f62b4eb04d135f3d4b003, type: 2}
   - {fileID: 11400000, guid: 63705b16a33410442ab6e18e0b9ddbbe, type: 2}
   - {fileID: 11400000, guid: 6b6fdc7ad1bba0e4cb568898d4a0aa8d, type: 2}
+  - {fileID: 11400000, guid: a255b410abbb432db7074b51c22be71a, type: 2}
   incidents:
   - {fileID: 11400000, guid: 0eb58460ab4e28640a1c1f8e78b73b48, type: 2}
   - {fileID: 11400000, guid: f5c61f39c0851ec4ab30a07d0de3d08f, type: 2}
