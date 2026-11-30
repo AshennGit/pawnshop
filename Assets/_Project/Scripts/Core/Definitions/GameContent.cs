@@ -37,9 +37,21 @@ namespace Pawnshop.Core
             var errors = new List<string>();
 
             if (Rules.TotalDays <= 0) errors.Add("规则：总天数必须大于 0");
-            if (Rules.CustomersPerDay < 0) errors.Add("规则：每日顾客数不能为负");
+            if (Rules.CustomersPerDayMin < 1) errors.Add("规则：每日客人数下限至少为 1");
+            if (Rules.CustomersPerDayMax < Rules.CustomersPerDayMin) errors.Add("规则：每日客人数上限小于下限");
             if (Rules.InventoryCapacity <= 0) errors.Add("规则：仓库容量必须大于 0");
-            if (Rules.MinutesPerDay <= 0) errors.Add("规则：每日营业时间必须大于 0");
+            if (Rules.AppraisePatienceCost < 0f) errors.Add("规则：鉴定消耗的耐心不能为负");
+            if (Rules.AppraiseFailuresBeforeLeaving < 1) errors.Add("规则：鉴定失手几次客人离开，至少为 1");
+            if (Rules.ReputationPenaltyCustomers < 0) errors.Add("规则：声誉下降少来的客人数不能为负");
+            for (int level = 1; level <= GameRules.MaxToolLevel; level++)
+            {
+                if (Rules.ToolPrice(level) < 0) errors.Add($"规则：第 {level} 档鉴定工具价格不能为负");
+                float cut = Rules.ToolDifficultyCut(level);
+                if (cut < 0f || cut > 1f) errors.Add($"规则：第 {level} 档鉴定工具的难度降低比例应在 [0, 1]");
+            }
+            if (Rules.PromotionPrice < 0) errors.Add("规则：店铺推广价格不能为负");
+            if (Rules.PromotionMinCustomers < 0 || Rules.PromotionMaxCustomers < Rules.PromotionMinCustomers)
+                errors.Add("规则：店铺推广增加的客人数范围不对");
             if (Rules.MaxMissedRentDays <= 0) errors.Add("规则：最大欠租天数必须大于 0");
 
             if (Items.Count == 0) errors.Add("没有任何商品");

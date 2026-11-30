@@ -15,7 +15,8 @@ namespace Pawnshop.Core
         /// <summary>快照格式版本，结构变化时递增，读档时据此判断能否兼容。</summary>
         /// 2：加入每日事件（FiredIncidents、DayReport 的事件字段）；版本 1 的存档可以直接读，缺的字段取默认值。
         /// 3：加入剧情来客（MetVisitors）；旧存档读进来当作还没见过，到日子会照常上门。
-        public const int CurrentVersion = 3;
+        /// 4：一天按客人数计算、店铺升级（ToolLevel、推广和声誉对明天的影响，日报的 ReputationLost / UpgradeSpent）；旧存档这些都取 0。
+        public const int CurrentVersion = 4;
 
         public int Version = CurrentVersion;
 
@@ -31,6 +32,10 @@ namespace Pawnshop.Core
 
         public int NextItemId;
         public int NextCustomerId;
+
+        public int ToolLevel;
+        public int PromotionCustomersTomorrow;
+        public int ReputationPenaltyTomorrow;
 
         public List<ItemSnapshot> Inventory = new List<ItemSnapshot>();
         public List<MarketSnapshot> Market = new List<MarketSnapshot>();
@@ -85,6 +90,9 @@ namespace Pawnshop.Core
 
         public string IncidentTitle;
         public int IncidentMoney;
+
+        public int ReputationLost;
+        public int UpgradeSpent;
     }
 
     /// <summary>存档内容和当前配置对不上（商品被删、版本不兼容等）。</summary>

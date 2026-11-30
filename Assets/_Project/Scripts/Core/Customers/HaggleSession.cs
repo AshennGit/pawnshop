@@ -52,7 +52,6 @@ namespace Pawnshop.Core
         /// <summary>对身无分文的买家开价时，按这个「离谱程度」扣耐心（心理价为 0，没法按比例算）。</summary>
         public const float BrokeBuyerOvershoot = 0.3f;
 
-        private readonly float _initialPatience;
         private readonly int _anchor;
 
         public Customer Customer { get; }
@@ -66,8 +65,10 @@ namespace Pawnshop.Core
         public int CurrentCounter { get; private set; }
 
         public int Round { get; private set; }
-        public float Patience { get; private set; }
-        public float Mood => MathUtil.Clamp01(Patience / _initialPatience);
+
+        /// <summary>耐心记在客人身上（谈价前当面鉴定也会消耗），这里只是转述。</summary>
+        public float Patience => Customer.PatienceLeft;
+        public float Mood => MathUtil.Clamp01(Customer.PatienceLeft / Math.Max(0.01f, Customer.Patience));
         public bool IsFinished { get; private set; }
 
         /// <summary>这位买家身无分文：可以 0 元成交（白送给他）。</summary>
@@ -109,7 +110,6 @@ namespace Pawnshop.Core
             ReservationPrice = Math.Max(minPrice, MathUtil.RoundToInt(reservation));
             _anchor = Math.Max(minPrice, MathUtil.RoundToInt(anchor));
             CurrentCounter = _anchor;
-            Patience = _initialPatience = Math.Max(0.01f, customer.Patience);
         }
 
         /// <summary>顾客对物品价值的判断：眼力越差误差越大，且可能把赝品当正品。</summary>
@@ -143,11 +143,11 @@ namespace Pawnshop.Core
             if (!CustomerIsBuying) overshoot = (float)ReservationPrice / price - 1f;
             else if (ReservationPrice == 0) overshoot = BrokeBuyerOvershoot;
             else overshoot = (float)price / ReservationPrice - 1f;
-            Patience -= BasePatienceCost + overshoot * OvershootPatienceCost;
+            Customer.PatienceLeft -= BasePatienceCost + overshoot * OvershootPatienceCost;
 
-            if (Patience <= 0f)
+            if (Customer.PatienceLeft <= 0f)
             {
-                Patience = 0f;
+                Customer.PatienceLeft = 0f;
                 IsFinished = true;
                 return new HaggleResult(HaggleOutcome.Left, 0, 0f);
             }

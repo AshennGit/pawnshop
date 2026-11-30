@@ -45,11 +45,30 @@ namespace Pawnshop.Runtime
         {
             switch (socialClass)
             {
-                case SocialClass.Scavenger: return "底层拾荒者";
+                case SocialClass.Scavenger: return "拾荒者";
                 case SocialClass.Merchant: return "商人";
                 case SocialClass.Official: return "公务人员";
                 case SocialClass.Tycoon: return "富豪";
                 default: return socialClass.ToString();
+            }
+        }
+
+        /// <summary>顾客名字后面的身份小字；名字本身就是身份（比如「拾荒者」）时不重复显示。</summary>
+        public static string ClassTag(Customer customer)
+        {
+            string label = Class(customer.Class);
+            return label == customer.DisplayName ? "" : label;
+        }
+
+        /// <summary>第 level 档鉴定工具的名字（1~3）。</summary>
+        public static string ToolName(int level)
+        {
+            switch (level)
+            {
+                case 1: return "普通鉴定工具";
+                case 2: return "中级鉴定工具";
+                case 3: return "高级鉴定工具";
+                default: return "鉴定工具";
             }
         }
 

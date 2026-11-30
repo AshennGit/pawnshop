@@ -21,8 +21,7 @@ namespace Pawnshop.Runtime.UI
                 if (e.Success && index >= 0 && _view.Rows.TryGetRow(index, out var row)) row.PlayReveal();
             });
             Listen<PhaseChangedEvent>(_ => Refresh()); // 新的一天行情变化，估值跟着变
-            // 营业中可以鉴定仓库里的东西：按钮可用与否取决于剩余时间和是否正在谈价
-            Listen<TimeChangedEvent>(_ => Refresh());
+            // 营业中可以当着客人的面鉴定仓库里的东西（消耗他的耐心）；正在谈价时不行
             Listen<HaggleRoundEvent>(_ => Refresh());
             Listen<CustomerArrivedEvent>(_ => Refresh());
             Refresh();

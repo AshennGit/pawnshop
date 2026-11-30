@@ -14,17 +14,26 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   rules:
     StartingMoney: 1000
-    DailyRent: 100
+    DailyRent: 40
     TotalDays: 7
-    TargetMoney: 2000
+    TargetMoney: 1300
     MaxMissedRentDays: 2
-    CustomersPerDay: 12
+    CustomersPerDayMin: 4
+    CustomersPerDayMax: 6
     InventoryCapacity: 20
     WholesalePriceFactor: 0.7
-    MinutesPerDay: 480
-    ServeBaseMinutes: 10
-    HaggleRoundMinutes: 10
-    AppraiseMinutes: 30
+    AppraisePatienceCost: 0.2
+    AppraiseFailuresBeforeLeaving: 2
+    ReputationPenaltyCustomers: 1
+    BasicToolPrice: 100
+    BasicToolDifficultyCut: 0.25
+    AdvancedToolPrice: 220
+    AdvancedToolDifficultyCut: 0.5
+    ExpertToolPrice: 400
+    ExpertToolDifficultyCut: 0.75
+    PromotionPrice: 50
+    PromotionMinCustomers: 1
+    PromotionMaxCustomers: 2
     IncidentChancePerDay: 0.5
     JailDays: 3
     ScavengerFakeDetectChance: 0

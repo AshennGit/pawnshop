@@ -155,6 +155,7 @@ namespace Pawnshop.Core.Simulation
                         break;
 
                     case DayPhase.Evening:
+                        strategy.PlayEvening(session);
                         session.StartNextDay();
                         break;
                 }

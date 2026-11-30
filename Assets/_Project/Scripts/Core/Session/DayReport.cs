@@ -44,8 +44,14 @@ namespace Pawnshop.Core
         public int Deals { get; internal set; }
         public int CustomersServed { get; internal set; }
 
-        /// <summary>打烊时还没接待的顾客数。</summary>
+        /// <summary>打烊时还没接待的顾客数（只有败露提前打烊时才会有）。</summary>
         public int CustomersMissed { get; internal set; }
+
+        /// <summary>当天因为当面鉴定失手、客人走掉导致声誉下降的次数。</summary>
+        public int ReputationLost { get; internal set; }
+
+        /// <summary>晚上升级店铺（鉴定工具、推广）花的钱。</summary>
+        public int UpgradeSpent { get; internal set; }
 
         /// <summary>这一天在拘留所里度过（店没开，房租照交）。</summary>
         public bool Jailed { get; internal set; }

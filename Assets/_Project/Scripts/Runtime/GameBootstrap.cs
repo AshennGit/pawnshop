@@ -106,12 +106,17 @@ namespace Pawnshop.Runtime
             _slotCreatedAt = createdAt;
             // 先于表现层订阅：每天结算界面出现之前，存档已经写好了
             Session.Events.Subscribe<PhaseChangedEvent>(OnPhaseChanged);
+            Session.Events.Subscribe<ShopUpgradedEvent>(OnShopUpgraded);
             SessionStarted?.Invoke(Session);
         }
 
         private void DetachSession()
         {
-            if (Session != null) Session.Events.Unsubscribe<PhaseChangedEvent>(OnPhaseChanged);
+            if (Session != null)
+            {
+                Session.Events.Unsubscribe<PhaseChangedEvent>(OnPhaseChanged);
+                Session.Events.Unsubscribe<ShopUpgradedEvent>(OnShopUpgraded);
+            }
             Session = null;
             _slotId = null;
             _slotCreatedAt = null;
@@ -143,6 +148,9 @@ namespace Pawnshop.Runtime
         {
             if (e.Phase == DayPhase.Evening || e.Phase == DayPhase.GameOver) AutoSave();
         }
+
+        /// <summary>晚上升级店铺花了钱，重新存一次，免得退出后读档又回到没升级的时候。</summary>
+        private void OnShopUpgraded(ShopUpgradedEvent e) => AutoSave();
 
         private void AutoSave()
         {

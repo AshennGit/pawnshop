@@ -40,6 +40,15 @@ namespace Pawnshop.Core.Simulation
         /// <summary>同一种商品最多囤几件（进货和收货都受限），避免资金压在卖不掉的库存上。</summary>
         public int MaxStockPerItem = 2;
 
+        /// <summary>升级店铺后手里至少要留这么多现金（够进货和交几天房租）。</summary>
+        public int UpgradeReserve = 600;
+
+        /// <summary>是否买鉴定工具。工具只对珍品有用，AI 不挑时机地买会拖累资金周转，默认不买。</summary>
+        public bool BuyTools = false;
+
+        /// <summary>是否在晚上买店铺推广。</summary>
+        public bool BuyPromotion = true;
+
         public string Name => "基线策略";
 
         private static int StockOf(GameSession session, ItemDefinition def) =>
@@ -146,11 +155,13 @@ namespace Pawnshop.Core.Simulation
                     if (!session.CanAppraise(item)) break;
                     session.Appraise(item);
                 }
+                if (session.CurrentCustomer != customer) return; // 鉴定失手或等烦了，客人已经走了
                 if (!item.IsAppraised) { session.DismissCustomer(); return; }
             }
             else if (!item.IsAppraised && session.Market.GetPrice(item.Definition) >= AppraiseThreshold)
             {
                 session.Appraise(item);
+                if (session.CurrentCustomer != customer) return;
             }
             if (item.IsAppraised && item.IsFake) { session.DismissCustomer(); return; }
 
@@ -172,6 +183,14 @@ namespace Pawnshop.Core.Simulation
 
             if (haggle.CurrentCounter <= ceiling) session.AcceptCounter();
             EnsureDone(session, haggle);
+        }
+
+        /// <summary>手头宽裕就升级店铺（工具默认不买），都要留够 UpgradeReserve 的现金。最后一天打烊直接结束游戏，不会有晚上。</summary>
+        public void PlayEvening(GameSession session)
+        {
+            while (BuyTools && session.CanBuyTool && session.Money - session.NextToolPrice >= UpgradeReserve) session.BuyTool();
+            if (BuyPromotion && session.CanBuyPromotion && session.Money - session.Rules.PromotionPrice >= UpgradeReserve)
+                session.BuyPromotion();
         }
 
         /// <summary>真伪不明或已知是赝品的珍品，不卖给能识破的阶级（会被拘留）。</summary>

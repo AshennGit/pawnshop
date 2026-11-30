@@ -190,7 +190,7 @@ namespace Pawnshop.Runtime.Debugging
             GUILayout.Label(DisplayText.Phase(s.Phase));
             GUILayout.Label($"资金 {s.Money} / 目标 {s.Rules.TargetMoney}");
             GUILayout.Label($"每日房租 {s.Rules.DailyRent}");
-            if (s.Phase == DayPhase.Business) GUILayout.Label($"剩余时间 {s.MinutesLeft} 分钟 · 排队 {s.CustomersWaiting} 人");
+            if (s.Phase == DayPhase.Business) GUILayout.Label($"今天 {s.CustomersToday} 位客人 · 排队 {s.CustomersWaiting} 人");
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
             DrawRenderStats();
@@ -304,8 +304,8 @@ namespace Pawnshop.Runtime.Debugging
             else
             {
                 GUILayout.Label("尚未鉴定：真伪和品质未知。");
-                GUI.enabled = _session.MinutesLeft >= _session.Rules.AppraiseMinutes;
-                if (GUILayout.Button($"鉴定（{_session.Rules.AppraiseMinutes} 分钟）")) Defer(() => _session.Appraise(item));
+                GUI.enabled = _session.CanAppraise(item);
+                if (GUILayout.Button($"鉴定（{_session.GetAppraiseChance(item):0%}）")) Defer(() => _session.Appraise(item));
                 GUI.enabled = true;
             }
 
@@ -356,9 +356,14 @@ namespace Pawnshop.Runtime.Debugging
             GUILayout.Label($"第 {r.Day} 天结算");
             GUILayout.Label($"收入 {r.Revenue}　支出 {r.Spent}　毛利 {r.GrossProfit}");
             GUILayout.Label(r.RentMissed ? $"没交上房租！（连续 {_session.MissedRentStreak}/{_session.Rules.MaxMissedRentDays} 天就会破产）" : $"房租 {r.RentPaid}");
-            GUILayout.Label($"成交 {r.Deals} 单，接待 {r.CustomersServed} 人，错过 {r.CustomersMissed} 人");
+            GUILayout.Label($"成交 {r.Deals} 单，接待 {r.CustomersServed} 人，声誉下降 {r.ReputationLost} 次");
             GUILayout.Label($"资金 {r.StartMoney} → {r.EndMoney}（{r.NetChange:+0;-0;0}）");
             GUILayout.Space(10);
+            GUI.enabled = _session.CanBuyTool;
+            if (GUILayout.Button($"买鉴定工具（第 {_session.ToolLevel + 1} 档，{_session.NextToolPrice}）")) Defer(() => _session.BuyTool());
+            GUI.enabled = _session.CanBuyPromotion;
+            if (GUILayout.Button($"店铺推广（{_session.Rules.PromotionPrice}）")) Defer(() => _session.BuyPromotion());
+            GUI.enabled = true;
             if (GUILayout.Button("进入下一天", GUILayout.Height(36))) Defer(_session.StartNextDay);
         }
 

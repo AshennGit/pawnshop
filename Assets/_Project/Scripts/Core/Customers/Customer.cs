@@ -22,7 +22,20 @@ namespace Pawnshop.Core
         public int Budget { get; internal set; }
         public float Greed { get; internal set; }
         public float Urgency { get; internal set; }
-        public float Patience { get; internal set; }
+        /// <summary>刚进门时的耐心。设置时同时把剩余耐心填满。</summary>
+        public float Patience
+        {
+            get => _patience;
+            internal set { _patience = value; PatienceLeft = value; }
+        }
+        private float _patience;
+
+        /// <summary>剩余耐心：砍价出价离谱、当面鉴定都会消耗，耗光就走人。</summary>
+        public float PatienceLeft { get; internal set; }
+
+        /// <summary>这位客人在柜台前看着你鉴定失手的次数。</summary>
+        public int FailedAppraisals { get; internal set; }
+
         public float Expertise { get; internal set; }
 
         public string DisplayName => Archetype.DisplayName;

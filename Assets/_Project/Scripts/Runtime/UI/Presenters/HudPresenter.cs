@@ -11,7 +11,7 @@ namespace Pawnshop.Runtime.UI
             _view = view;
             Listen<PhaseChangedEvent>(_ => Refresh(false));
             Listen<MoneyChangedEvent>(e => _view.SetMoney(e.NewValue, animate: true));
-            Listen<TimeChangedEvent>(e => _view.SetTime(e.MinutesLeft, e.MinutesPerDay));
+            Listen<CustomerArrivedEvent>(_ => RefreshCustomers());
             Listen<InventoryChangedEvent>(_ => _view.SetInventory(Session.Inventory.Count, Session.Inventory.Capacity));
             OnConfirm(_view.MenuButton, Ctx.ReturnToMenu);
             Refresh(false);
@@ -26,8 +26,14 @@ namespace Pawnshop.Runtime.UI
             _view.SetGoal(s.Rules.TargetMoney);
             _view.SetRent(s.Rules.DailyRent);
             _view.SetInventory(s.Inventory.Count, s.Inventory.Capacity);
-            _view.SetTimeVisible(s.Phase == DayPhase.Business);
-            _view.SetTime(s.MinutesLeft, s.Rules.MinutesPerDay);
+            _view.SetCustomersVisible(s.Phase == DayPhase.Business);
+            RefreshCustomers();
+        }
+
+        private void RefreshCustomers()
+        {
+            int left = Session.CustomersWaiting + (Session.CurrentCustomer != null ? 1 : 0);
+            _view.SetCustomers(left, Session.CustomersToday);
         }
     }
 }

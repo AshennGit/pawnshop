@@ -18,6 +18,7 @@ namespace Pawnshop.Tests
             var content = SampleContent.Create();
             content.Rules.IncidentChancePerDay = 0f;
             content.Rules.StartingMoney = startingMoney;
+            content.Rules.DailyRent = 100; // 下面的用例按房租 100 算账，不跟着默认数值变
             var s = new GameSession(content, seed);
             s.OpenShop();
             while (s.Phase == DayPhase.Business) s.DismissCustomer();
@@ -61,7 +62,8 @@ namespace Pawnshop.Tests
 
             s.OpenShop();
             int visitors = s.Content.Archetypes.Count(a => a.FixedDay == 2); // 第 2 天固定上门的剧情来客（白原一春）额外算
-            Assert.AreEqual(s.Rules.CustomersPerDay + 3 + visitors, s.CustomersWaiting + 1); // +1 = 已经在柜台前的那位
+            Assert.AreEqual(s.CustomersToday, s.CustomersWaiting + 1); // +1 = 已经在柜台前的那位
+            Assert.That(s.CustomersToday, Is.InRange(s.Rules.CustomersPerDayMin + 3 + visitors, s.Rules.CustomersPerDayMax + 3 + visitors));
         }
 
         [Test]

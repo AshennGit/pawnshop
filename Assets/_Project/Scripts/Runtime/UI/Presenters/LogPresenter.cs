@@ -13,9 +13,16 @@ namespace Pawnshop.Runtime.UI
             Listen<GiftReceivedEvent>(OnGiftReceived);
             Listen<ItemAppraisedEvent>(OnAppraised);
             Listen<FakeExposedEvent>(OnExposed);
+            Listen<CustomerWalkedOutEvent>(OnWalkedOut);
+            Listen<ShopUpgradedEvent>(OnUpgraded);
             Listen<DayEndedEvent>(OnDayEnded);
             Listen<PhaseChangedEvent>(e =>
             {
+                if (e.Phase == DayPhase.Business)
+                {
+                    Ctx.Log($"开门营业，今天有 {Session.CustomersToday} 位客人上门。");
+                    return;
+                }
                 if (e.Phase != DayPhase.Morning) return;
                 Ctx.Log(Colored($"—— 第 {e.Day} 天 ——", UIColors.Primary));
                 var history = Session.History;
@@ -42,6 +49,28 @@ namespace Pawnshop.Runtime.UI
                     (e.Item.IsFake ? Colored("赝品！", UIColors.Danger) : $"正品，品质 {e.Item.Quality:0.00}"));
         }
 
+        private void OnWalkedOut(CustomerWalkedOutEvent e)
+        {
+            if (e.Reason == WalkOutReason.AppraisalFailures)
+            {
+                Ctx.Log(Colored("  对方看你接连鉴定失手，摇摇头走了：「这店的眼力不行啊。」", UIColors.Danger));
+                if (e.CustomersLostTomorrow > 0)
+                    Ctx.Log(Colored($"  店铺声誉下降，明天少来 {e.CustomersLostTomorrow} 位客人。", UIColors.Danger));
+            }
+            else
+            {
+                Ctx.Log(Colored("  对方等得不耐烦，转身走了。", UIColors.Danger));
+            }
+        }
+
+        private void OnUpgraded(ShopUpgradedEvent e)
+        {
+            if (e.Upgrade == ShopUpgrade.AppraiseTool)
+                Ctx.Log(Colored($"购入{DisplayText.ToolName(e.Value)}（-{e.Price}），鉴定难度降低 {Session.Rules.ToolDifficultyCut(e.Value):0%}。", UIColors.Accent));
+            else
+                Ctx.Log(Colored($"花 {e.Price} 做了店铺推广，明天多来 {e.Value} 位客人。", UIColors.Accent));
+        }
+
         private void OnExposed(FakeExposedEvent e)
         {
             Ctx.Log(Colored("  " + DisplayText.Exposed(e.Customer.Class, $"【{e.Customer.DisplayName}】", e.Item.Definition.DisplayName),
@@ -64,7 +93,9 @@ namespace Pawnshop.Runtime.UI
         private void OnCustomerArrived(CustomerArrivedEvent e)
         {
             var c = e.Customer;
-            string who = $"【{c.DisplayName}<size=80%><color={UIColors.Tag(UIColors.ForClass(c.Class))}>·{DisplayText.Class(c.Class)}</color></size>】";
+            string classTag = DisplayText.ClassTag(c);
+            string who = classTag.Length == 0 ? $"【{c.DisplayName}】"
+                : $"【{c.DisplayName}<size=80%><color={UIColors.Tag(UIColors.ForClass(c.Class))}>·{classTag}</color></size>】";
             if (!string.IsNullOrEmpty(c.Archetype.Greeting))
                 Ctx.Log($"{who}：“{c.Archetype.Greeting}”");
             else if (c.Intent == CustomerIntent.Buy)

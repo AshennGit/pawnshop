@@ -13,5 +13,8 @@ namespace Pawnshop.Core.Simulation
 
         /// <summary>处理当前顾客，应以成交、顾客离开或 DismissCustomer 结束。</summary>
         void PlayCustomer(GameSession session);
+
+        /// <summary>打烊结算后升级店铺（买鉴定工具、推广），结束后由模拟器调用 StartNextDay。</summary>
+        void PlayEvening(GameSession session);
     }
 }

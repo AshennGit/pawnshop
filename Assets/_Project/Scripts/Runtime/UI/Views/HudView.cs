@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Pawnshop.Runtime.UI
 {
-    /// <summary>顶栏：天数、阶段、资金（带滚动动画）、目标、房租、营业时间条、仓库容量。</summary>
+    /// <summary>顶栏：天数、阶段、资金（带滚动动画）、目标、房租、今天还剩几位客人、仓库容量。</summary>
     public sealed class HudView : MonoBehaviour
     {
         [SerializeField] private TMP_Text phaseText;
@@ -12,6 +12,7 @@ namespace Pawnshop.Runtime.UI
         [SerializeField] private TMP_Text goalText;
         [SerializeField] private TMP_Text rentText;
         [SerializeField] private TMP_Text inventoryText;
+        // 字段名沿用以前的「营业时间条」，改名会断开已生成界面里的引用；现在显示的是今天还剩几位客人
         [SerializeField] private GameObject timeGroup;
         [SerializeField] private RectTransform timeFill;
         [SerializeField] private TMP_Text timeText;
@@ -62,13 +63,14 @@ namespace Pawnshop.Runtime.UI
             RenderMoney();
         }
 
-        public void SetTimeVisible(bool visible) => timeGroup.SetActive(visible);
+        public void SetCustomersVisible(bool visible) => timeGroup.SetActive(visible);
 
-        public void SetTime(int minutesLeft, int minutesPerDay)
+        /// <summary>今天还剩几位客人（含柜台前正在接待的这位），进度条随之变短。</summary>
+        public void SetCustomers(int left, int total)
         {
-            float ratio = minutesPerDay > 0 ? Mathf.Clamp01((float)minutesLeft / minutesPerDay) : 0f;
+            float ratio = total > 0 ? Mathf.Clamp01((float)left / total) : 0f;
             timeFill.anchorMax = new Vector2(ratio, 1f);
-            timeText.text = $"剩余 {minutesLeft} 分钟";
+            timeText.text = $"还剩 {left}/{total} 位客人";
         }
 
         private void Update()

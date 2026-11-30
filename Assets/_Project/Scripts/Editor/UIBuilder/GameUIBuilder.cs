@@ -186,11 +186,12 @@ namespace Pawnshop.Editor.UIBuilder
 
             var time = Rect("Time", bar).Layout(prefW: 420, prefH: 40);
             time.HLayout(12, Pad(0));
-            Rect("Icon", time).Layout(prefW: 36, prefH: 36).AddImage(LoadSprite("icon_time"), UIColors.Neutral, sliced: false);
+            // 今天还剩几位客人：图标用顾客窗口里的人形剪影（字段名沿用以前的营业时间条）
+            Rect("Icon", time).Layout(prefW: 36, prefH: 36).AddImage(LoadSprite("ui_silhouette"), UIColors.Neutral, sliced: false).preserveAspect = true;
             var barBg = Panel("Bar", time, "ui_progress_bg", UIColors.Neutral).Layout(prefW: 200, prefH: 22);
             var fill = Rect("Fill", barBg).Stretch();
             fill.AddImage(LoadSprite("ui_progress_fill"), UIColors.Primary);
-            var timeText = Text(time, "Text", "剩余 480 分钟", 22, UIColors.Neutral);
+            var timeText = Text(time, "Text", "还剩 5/5 位客人", 22, UIColors.Neutral);
             timeText.Layout(prefW: 160);
 
             Spacer(bar, horizontal: true);
@@ -198,9 +199,9 @@ namespace Pawnshop.Editor.UIBuilder
             Rect("MoneyIcon", bar).Layout(prefW: 46, prefH: 46).AddImage(LoadSprite("icon_money"), UIColors.Accent, sliced: false);
             var money = Text(bar, "Money", "1,000", 40, UIColors.Accent, bold: true);
             money.Layout(prefW: 150);
-            var goal = Text(bar, "Goal", "目标 2000", 22, UIColors.Dim);
+            var goal = Text(bar, "Goal", "目标 1300", 22, UIColors.Dim);
             goal.Layout(prefW: 120);
-            var rent = Text(bar, "Rent", "房租 100/天", 22, UIColors.Dim);
+            var rent = Text(bar, "Rent", "房租 40/天", 22, UIColors.Dim);
             rent.Layout(prefW: 130);
             var inv = Text(bar, "Inventory", "仓库 0/20", 22, UIColors.Neutral);
             inv.Layout(prefW: 120);
@@ -327,7 +328,7 @@ namespace Pawnshop.Editor.UIBuilder
             mainGroup.VLayout(22, Pad(0), TextAnchor.UpperCenter);
 
             Text(mainGroup, "Title", "边境补给站", 96, UIColors.Primary, TextAlignmentOptions.Center, bold: true).Layout(prefH: 130);
-            Text(mainGroup, "Subtitle", "倒卖 · 鉴定 · 砍价，在边境活下去", 28, UIColors.Dim, TextAlignmentOptions.Center).Layout(prefH: 40);
+            Text(mainGroup, "Subtitle", "个人开发求职demo", 28, UIColors.Dim, TextAlignmentOptions.Center).Layout(prefH: 40);
             Rect("Divider", mainGroup).Layout(prefH: 8).AddImage(LoadSprite("ui_divider"), UIColors.Accent, sliced: false).preserveAspect = false;
             Rect("Gap", mainGroup).Layout(prefH: 40);
 
@@ -511,7 +512,7 @@ namespace Pawnshop.Editor.UIBuilder
             appraisal.Layout(prefH: 30);
             var sellerButtons = Rect("Buttons", seller).Layout(prefH: 56);
             sellerButtons.HLayout(16, Pad(0));
-            var appraise = MakeButton(sellerButtons, "AppraiseButton", "鉴定（30 分钟）", ButtonStyle.Outline, UIColors.Primary, 240, 54, out var appraiseLabel, 22);
+            var appraise = MakeButton(sellerButtons, "AppraiseButton", "鉴定", ButtonStyle.Outline, UIColors.Primary, 200, 54, out var appraiseLabel, 22);
             var beginHaggle = MakeButton(sellerButtons, "BeginHaggleButton", "开始谈价", ButtonStyle.Primary, UIColors.Primary, 200, 54, out var beginLabel, 24);
 
             // 顾客来买：从仓库挑货
@@ -570,11 +571,22 @@ namespace Pawnshop.Editor.UIBuilder
             var title = Text(screen, "Title", "第 1 天 · 打烊结算", 40, UIColors.Primary, bold: true);
             title.Layout(prefH: 60);
             Rect("Divider", screen).Layout(prefH: 8).AddImage(LoadSprite("ui_divider"), UIColors.Accent, sliced: false).preserveAspect = false;
-            var body = Text(screen, "Body", "", 28, UIColors.Neutral, TextAlignmentOptions.TopLeft);
+            // 左边报表，右边店铺升级
+            var content = Rect("Content", screen).Layout(flexH: 1);
+            content.HLayout(40, Pad(0), TextAnchor.UpperLeft, expandHeight: true);
+            var body = Text(content, "Body", "", 28, UIColors.Neutral, TextAlignmentOptions.TopLeft);
             body.enableWordWrapping = true;
             body.lineSpacing = 20;
             body.overflowMode = TextOverflowModes.Overflow;
-            body.Layout(flexH: 1);
+            body.Layout(prefW: 100, flexW: 1); // 首选宽度给小值，剩下的空间都分给报表，升级栏保持固定宽度
+
+            var upgrades = Panel("Upgrades", content, "ui_panel_sub", UIColors.Accent).Layout(prefW: 440, minW: 440);
+            upgrades.VLayout(14, Pad(24, 24, 20, 20), TextAnchor.UpperLeft);
+            Text(upgrades, "Title", "店铺升级", 28, UIColors.Accent, bold: true).Layout(prefH: 40);
+            var hint = Text(upgrades, "Hint", "打烊后可以用资金升级店铺。", 20, UIColors.Dim);
+            hint.Layout(prefH: 28);
+            var toolRow = BuildUpgradeRow(upgrades, "ToolRow", "普通鉴定工具");
+            var promotionRow = BuildUpgradeRow(upgrades, "PromotionRow", "店铺推广");
 
             var footer = Rect("Footer", screen).Layout(prefH: 64);
             footer.HLayout(16, Pad(0), TextAnchor.MiddleRight);
@@ -582,7 +594,28 @@ namespace Pawnshop.Editor.UIBuilder
             var next = MakeButton(footer, "NextButton", "进入下一天", ButtonStyle.Primary, UIColors.Accent, 260, 60, out var nextLabel, 28);
 
             var view = screen.gameObject.AddComponent<ReportView>();
-            Wire(view, ("titleText", title), ("bodyText", body), ("nextButton", next), ("nextLabel", nextLabel));
+            Wire(view, ("titleText", title), ("bodyText", body), ("nextButton", next), ("nextLabel", nextLabel),
+                ("upgradeGroup", upgrades.gameObject), ("toolRow", toolRow), ("promotionRow", promotionRow));
+            return view;
+        }
+
+        /// <summary>一项店铺升级：名称、两行说明、右下角购买按钮。</summary>
+        private static UpgradeRowView BuildUpgradeRow(RectTransform parent, string name, string title)
+        {
+            var row = Panel(name, parent, "ui_panel_sub", UIColors.Neutral.WithAlpha(0.3f)).Layout(prefH: 170);
+            row.VLayout(6, Pad(18, 18, 14, 14));
+            var nameText = Text(row, "Name", title, 26, UIColors.Neutral, bold: true);
+            nameText.Layout(prefH: 36);
+            var desc = Text(row, "Desc", "", 20, UIColors.Dim, TextAlignmentOptions.TopLeft);
+            desc.enableWordWrapping = true;
+            desc.Layout(prefH: 56);
+            var buttons = Rect("Buttons", row).Layout(prefH: 50);
+            buttons.HLayout(0, Pad(0), TextAnchor.MiddleRight);
+            Spacer(buttons, horizontal: true);
+            var buy = MakeButton(buttons, "BuyButton", "购买", ButtonStyle.Outline, UIColors.Accent, 200, 48, out var buyLabel, 22);
+
+            var view = row.gameObject.AddComponent<UpgradeRowView>();
+            Wire(view, ("nameText", nameText), ("descText", desc), ("buyButton", buy), ("buyLabel", buyLabel));
             return view;
         }
 

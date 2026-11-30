@@ -16,13 +16,6 @@ namespace Pawnshop.Core
         public MoneyChangedEvent(int oldValue, int newValue) { OldValue = oldValue; NewValue = newValue; }
     }
 
-    public readonly struct TimeChangedEvent
-    {
-        public readonly int MinutesLeft;
-        public readonly int MinutesPerDay;
-        public TimeChangedEvent(int minutesLeft, int minutesPerDay) { MinutesLeft = minutesLeft; MinutesPerDay = minutesPerDay; }
-    }
-
     public readonly struct InventoryChangedEvent
     {
         public readonly int Count;
@@ -42,11 +35,48 @@ namespace Pawnshop.Core
         public CustomerLeftEvent(Customer customer, bool dealt) { Customer = customer; Dealt = dealt; }
     }
 
+    public enum WalkOutReason
+    {
+        LostPatience,      // 等鉴定等得不耐烦了
+        AppraisalFailures, // 当面看你鉴定失手好几次，觉得这店不靠谱（店铺声誉下降）
+    }
+
+    /// <summary>客人不是因为砍价、而是因为鉴定自己走掉了。随后会照常发 CustomerLeftEvent。</summary>
+    public readonly struct CustomerWalkedOutEvent
+    {
+        public readonly Customer Customer;
+        public readonly WalkOutReason Reason;
+
+        /// <summary>声誉下降导致明天少来的客人数（只有 AppraisalFailures 时大于 0）。</summary>
+        public readonly int CustomersLostTomorrow;
+
+        public CustomerWalkedOutEvent(Customer customer, WalkOutReason reason, int customersLostTomorrow)
+        {
+            Customer = customer;
+            Reason = reason;
+            CustomersLostTomorrow = customersLostTomorrow;
+        }
+    }
+
+    public enum ShopUpgrade
+    {
+        AppraiseTool, // 鉴定工具升一档，Value = 升级后的档位
+        Promotion,    // 店铺推广，Value = 明天多来的客人数
+    }
+
+    public readonly struct ShopUpgradedEvent
+    {
+        public readonly ShopUpgrade Upgrade;
+        public readonly int Price;
+        public readonly int Value;
+        public ShopUpgradedEvent(ShopUpgrade upgrade, int price, int value) { Upgrade = upgrade; Price = price; Value = value; }
+    }
+
     public readonly struct ItemAppraisedEvent
     {
         public readonly ItemInstance Item;
 
-        /// <summary>false = 没看出门道（时间照样花了），物品仍是未鉴定状态。</summary>
+        /// <summary>false = 没看出门道（客人的耐心照样扣了），物品仍是未鉴定状态。</summary>
         public readonly bool Success;
 
         public ItemAppraisedEvent(ItemInstance item, bool success) { Item = item; Success = success; }

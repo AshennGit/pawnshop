@@ -7,7 +7,8 @@ namespace Pawnshop.Core
     /// 一局游戏的完整状态和规则入口。所有会改变状态的操作都走这里，
     /// UI、AI 策略和单元测试共用同一套 API，因此可以在没有场景的情况下跑完整局游戏。
     ///
-    /// 一天的流程：Morning(进货) → OpenShop → Business(接待顾客) → 自动打烊 → Evening(结算) → StartNextDay
+    /// 一天的流程：Morning(进货) → OpenShop → Business(接待顾客) → 客人接待完自动打烊 → Evening(结算、升级店铺) → StartNextDay
+    /// 一天按客人数计算：每天随机来 CustomersPerDayMin~Max 位，再加上事件、推广带来的，减去声誉下降少来的。
     /// </summary>
     public sealed class GameSession
     {
@@ -21,6 +22,10 @@ namespace Pawnshop.Core
 
         /// <summary>今天的事件额外带来的顾客数，开门时加进队列。</summary>
         private int _bonusCustomers;
+
+        /// <summary>昨晚的推广和昨天的声誉损失换算成的今天客人增减（新一天开始时从「明天」挪过来）。</summary>
+        private int _promotionToday;
+        private int _reputationPenaltyToday;
 
         public GameSession(GameContent content, int seed)
         {
@@ -52,8 +57,19 @@ namespace Pawnshop.Core
         public int Day { get; private set; }
         public DayPhase Phase { get; private set; }
         public GameResult Result { get; private set; } = GameResult.None;
-        public int MinutesLeft { get; private set; }
         public int MissedRentStreak { get; private set; }
+
+        /// <summary>今天一共要接待的客人数（开门时确定）。</summary>
+        public int CustomersToday { get; private set; }
+
+        /// <summary>已买到第几档鉴定工具（0 = 没有，最高 <see cref="GameRules.MaxToolLevel"/>）。</summary>
+        public int ToolLevel { get; private set; }
+
+        /// <summary>今晚买了推广，明天多来的客人数（0 = 没买）。</summary>
+        public int PromotionCustomersTomorrow { get; private set; }
+
+        /// <summary>今天声誉下降，明天少来的客人数。</summary>
+        public int ReputationPenaltyTomorrow { get; private set; }
 
         /// <summary>还要在拘留所里待的天数。大于 0 时，晚上点「下一天」会直接快进这些天。</summary>
         public int JailDaysRemaining { get; private set; }
@@ -93,7 +109,6 @@ namespace Pawnshop.Core
         {
             if (!CanOpenShop) return;
 
-            SetMinutes(Rules.MinutesPerDay);
             _customerQueue.Clear();
 
             // 剧情来客：到了约定的日子排第一个上门，记下来以后不再出现（整局只来一次，额外算，不占普通顾客的名额）
@@ -104,12 +119,15 @@ namespace Pawnshop.Core
                 _customerQueue.Enqueue(_customerGenerator.Generate(archetype, _rng));
             }
 
-            int count = Rules.CustomersPerDay + _bonusCustomers;
-            _bonusCustomers = 0;
+            int count = _rng.Range(Rules.CustomersPerDayMin, Rules.CustomersPerDayMax + 1)
+                        + _bonusCustomers + _promotionToday - _reputationPenaltyToday;
+            count = Math.Max(1, count); // 声誉再差也总会有人上门
+            _bonusCustomers = _promotionToday = _reputationPenaltyToday = 0;
             for (int i = 0; i < count; i++)
             {
                 _customerQueue.Enqueue(_customerGenerator.Generate(_rng));
             }
+            CustomersToday = _customerQueue.Count;
 
             SetPhase(DayPhase.Business);
             AdvanceToNextCustomer();
@@ -117,30 +135,54 @@ namespace Pawnshop.Core
 
         // ================= 白天：接待 =================
 
+        /// <summary>营业时、当着柜台前客人的面才能鉴定：只能鉴定这位客人带来的东西或自己仓库里的货。</summary>
         public bool CanAppraise(ItemInstance item) =>
-            Phase == DayPhase.Business && item != null && !item.IsAppraised && MinutesLeft >= Rules.AppraiseMinutes;
+            Phase == DayPhase.Business && CurrentCustomer != null && item != null && !item.IsAppraised
+            && (item == CurrentCustomer.OfferedItem || Inventory.Contains(item));
 
-        /// <summary>一次鉴定的成功率 = 1 − 鉴定难度（普通商品难度为 0，必定成功）。</summary>
-        public static float GetAppraiseChance(ItemInstance item) =>
-            item == null ? 0f : 1f - MathUtil.Clamp(item.Definition.AppraiseDifficulty, 0f, 0.95f);
+        /// <summary>一次鉴定的成功率 = 1 − 鉴定难度 ×（1 − 工具降低的比例）。普通商品难度为 0，必定成功。</summary>
+        public float GetAppraiseChance(ItemInstance item)
+        {
+            if (item == null) return 0f;
+            float difficulty = item.Definition.AppraiseDifficulty * (1f - Rules.ToolDifficultyCut(ToolLevel));
+            return 1f - MathUtil.Clamp(difficulty, 0f, 0.95f);
+        }
 
         /// <summary>
-        /// 鉴定一件物品（顾客的或自己仓库里的），消耗时间。
-        /// 返回 true 表示鉴定成功、真伪和品质已揭晓；false 表示不能鉴定，或者花了时间但没看出门道（可以再试）。
+        /// 鉴定一件物品（顾客的或自己仓库里的）。柜台前的客人要等着，每次消耗他 AppraisePatienceCost 的耐心；
+        /// 当着他的面失手 AppraiseFailuresBeforeLeaving 次，他直接走人，店铺声誉下降（明天少来客人）；耐心耗光也会走人。
+        /// 返回 true 表示鉴定成功、真伪和品质已揭晓；false 表示不能鉴定，或者没看出门道（客人还在的话可以再试）。
         /// </summary>
         public bool Appraise(ItemInstance item)
         {
             if (!CanAppraise(item)) return false;
-
-            SetMinutes(MinutesLeft - Rules.AppraiseMinutes);
+            var customer = CurrentCustomer;
 
             // 只有难鉴定的物品才抽随机数，普通商品不消耗随机数，保证同种子下原有流程不变
             float chance = GetAppraiseChance(item);
             bool success = chance >= 1f || _rng.Chance(chance);
             if (success) item.IsAppraised = true;
-            else item.FailedAppraisals++;
+            else
+            {
+                item.FailedAppraisals++;
+                customer.FailedAppraisals++;
+            }
+            customer.PatienceLeft = Math.Max(0f, customer.PatienceLeft - Rules.AppraisePatienceCost);
 
             Events.Publish(new ItemAppraisedEvent(item, success));
+
+            if (!success && customer.FailedAppraisals >= Rules.AppraiseFailuresBeforeLeaving)
+            {
+                ReputationPenaltyTomorrow += Rules.ReputationPenaltyCustomers;
+                Today.ReputationLost++;
+                Events.Publish(new CustomerWalkedOutEvent(customer, WalkOutReason.AppraisalFailures, Rules.ReputationPenaltyCustomers));
+                FinishCustomer(dealt: false);
+            }
+            else if (customer.PatienceLeft <= 0f)
+            {
+                Events.Publish(new CustomerWalkedOutEvent(customer, WalkOutReason.LostPatience, 0));
+                FinishCustomer(dealt: false);
+            }
             return success;
         }
 
@@ -190,7 +232,6 @@ namespace Pawnshop.Core
             if (ActiveHaggle == null) return HaggleResult.Invalid(0f);
             if (!CanAfford(price)) return HaggleResult.Invalid(ActiveHaggle.Mood);
 
-            SetMinutes(MinutesLeft - Rules.HaggleRoundMinutes);
             return Resolve(ActiveHaggle.Offer(price));
         }
 
@@ -313,7 +354,6 @@ namespace Pawnshop.Core
             var customer = CurrentCustomer;
             ActiveHaggle = null;
             CurrentCustomer = null;
-            SetMinutes(MinutesLeft - Rules.ServeBaseMinutes);
             Today.CustomersServed++;
 
             Events.Publish(new CustomerLeftEvent(customer, dealt));
@@ -322,7 +362,7 @@ namespace Pawnshop.Core
 
         private void AdvanceToNextCustomer()
         {
-            if (_customerQueue.Count == 0 || MinutesLeft <= 0)
+            if (_customerQueue.Count == 0)
             {
                 CloseShop();
                 return;
@@ -397,7 +437,51 @@ namespace Pawnshop.Core
             Day++;
             Market.AdvanceDay(_rng);
             _bonusCustomers = 0;
+            // 昨晚的推广、昨天的声誉损失作用在这一天；这天要是在拘留所里过，就白白浪费了
+            _promotionToday = PromotionCustomersTomorrow;
+            _reputationPenaltyToday = ReputationPenaltyTomorrow;
+            PromotionCustomersTomorrow = ReputationPenaltyTomorrow = 0;
             Today = new DayReport(Day, Money);
+        }
+
+        // ================= 晚上：升级店铺 =================
+
+        /// <summary>下一档鉴定工具的价格；已经是最高档返回 0。</summary>
+        public int NextToolPrice => ToolLevel >= GameRules.MaxToolLevel ? 0 : Rules.ToolPrice(ToolLevel + 1);
+
+        /// <summary>打烊结算后可以买下一档鉴定工具（按普通 → 中级 → 高级的顺序）。</summary>
+        public bool CanBuyTool => Phase == DayPhase.Evening && ToolLevel < GameRules.MaxToolLevel && NextToolPrice <= Money;
+
+        public bool BuyTool()
+        {
+            if (!CanBuyTool) return false;
+            int price = NextToolPrice;
+            ToolLevel++;
+            SpendOnUpgrade(price);
+            Events.Publish(new ShopUpgradedEvent(ShopUpgrade.AppraiseTool, price, ToolLevel));
+            return true;
+        }
+
+        /// <summary>店铺推广：明天随机多来几位客人。每晚限一次；接下来要进拘留所的话不能买（店都不开）。</summary>
+        public bool CanBuyPromotion =>
+            Phase == DayPhase.Evening && JailDaysRemaining == 0 && PromotionCustomersTomorrow == 0 && Rules.PromotionPrice <= Money;
+
+        public bool BuyPromotion()
+        {
+            if (!CanBuyPromotion) return false;
+            int price = Rules.PromotionPrice;
+            PromotionCustomersTomorrow = Math.Max(1, _rng.Range(Rules.PromotionMinCustomers, Rules.PromotionMaxCustomers + 1));
+            SpendOnUpgrade(price);
+            Events.Publish(new ShopUpgradedEvent(ShopUpgrade.Promotion, price, PromotionCustomersTomorrow));
+            return true;
+        }
+
+        /// <summary>升级花的钱算在当天账上（报表的期末资金跟着更新，第二天的期初资金才对得上）。</summary>
+        private void SpendOnUpgrade(int price)
+        {
+            ChangeMoney(-price);
+            Today.UpgradeSpent += price;
+            Today.EndMoney = Money;
         }
 
         // ================= 每日随机事件 =================
@@ -600,6 +684,9 @@ namespace Pawnshop.Core
                 JailDaysRemaining = JailDaysRemaining,
                 NextItemId = _itemFactory.NextId,
                 NextCustomerId = _customerGenerator.NextId,
+                ToolLevel = ToolLevel,
+                PromotionCustomersTomorrow = PromotionCustomersTomorrow,
+                ReputationPenaltyTomorrow = ReputationPenaltyTomorrow,
             };
             s.FiredIncidents.AddRange(_firedIncidents);
             s.MetVisitors.AddRange(_metVisitors);
@@ -630,6 +717,9 @@ namespace Pawnshop.Core
             session.JailDaysRemaining = Math.Max(0, s.JailDaysRemaining);
             session._itemFactory.NextId = s.NextItemId;
             session._customerGenerator.NextId = s.NextCustomerId;
+            session.ToolLevel = Math.Min(Math.Max(0, s.ToolLevel), GameRules.MaxToolLevel);
+            session.PromotionCustomersTomorrow = Math.Max(0, s.PromotionCustomersTomorrow);
+            session.ReputationPenaltyTomorrow = Math.Max(0, s.ReputationPenaltyTomorrow);
             session.Market.Restore(s.Market);
             foreach (var id in s.FiredIncidents ?? new List<string>())
                 if (!string.IsNullOrEmpty(id) && !session._firedIncidents.Contains(id)) session._firedIncidents.Add(id);
@@ -659,6 +749,7 @@ namespace Pawnshop.Core
                 CustomersServed = r.CustomersServed, CustomersMissed = r.CustomersMissed, Jailed = r.Jailed,
                 HasExposed = r.ExposedItem != null,
                 IncidentTitle = r.IncidentTitle ?? "", IncidentMoney = r.IncidentMoney,
+                ReputationLost = r.ReputationLost, UpgradeSpent = r.UpgradeSpent,
             };
             if (r.ExposedItem != null)
             {
@@ -677,6 +768,7 @@ namespace Pawnshop.Core
                 CustomersServed = s.CustomersServed, CustomersMissed = s.CustomersMissed, Jailed = s.Jailed,
                 // JsonUtility 把 null 字符串存成空串，读回来统一当作「没有事件」
                 IncidentTitle = string.IsNullOrEmpty(s.IncidentTitle) ? null : s.IncidentTitle, IncidentMoney = s.IncidentMoney,
+                ReputationLost = s.ReputationLost, UpgradeSpent = s.UpgradeSpent,
             };
             if (s.HasExposed && s.ExposedItem != null)
             {
@@ -703,14 +795,6 @@ namespace Pawnshop.Core
         {
             Phase = phase;
             Events.Publish(new PhaseChangedEvent(Day, phase));
-        }
-
-        private void SetMinutes(int minutes)
-        {
-            minutes = Math.Max(0, minutes);
-            if (minutes == MinutesLeft) return;
-            MinutesLeft = minutes;
-            Events.Publish(new TimeChangedEvent(MinutesLeft, Rules.MinutesPerDay));
         }
 
         private void ChangeMoney(int delta)

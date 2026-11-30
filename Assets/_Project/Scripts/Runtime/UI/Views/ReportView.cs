@@ -7,17 +7,28 @@ using UnityEngine.UI;
 
 namespace Pawnshop.Runtime.UI
 {
-    /// <summary>晚上结算 / 游戏结束界面。</summary>
+    /// <summary>晚上结算 / 游戏结束界面。结算时右边有一栏店铺升级（旧版界面没有这一栏，相关调用自动忽略）。</summary>
     public sealed class ReportView : MonoBehaviour
     {
         [SerializeField] private TMP_Text titleText;
         [SerializeField] private TMP_Text bodyText;
         [SerializeField] private Button nextButton;
         [SerializeField] private TMP_Text nextLabel;
+        [SerializeField] private GameObject upgradeGroup;
+        [SerializeField] private UpgradeRowView toolRow;
+        [SerializeField] private UpgradeRowView promotionRow;
 
         private Coroutine _sequence;
 
         public Button NextButton => nextButton;
+        public bool HasUpgrades => upgradeGroup != null && toolRow != null && promotionRow != null;
+        public UpgradeRowView ToolRow => toolRow;
+        public UpgradeRowView PromotionRow => promotionRow;
+
+        public void SetUpgradesVisible(bool visible)
+        {
+            if (upgradeGroup != null) upgradeGroup.SetActive(visible);
+        }
         public bool IsPlaying => _sequence != null;
 
         public void Set(string title, Color titleColor, string body, string buttonLabel)
@@ -44,6 +55,7 @@ namespace Pawnshop.Runtime.UI
             titleText.color = titleColor;
             bodyText.text = "";
             nextButton.interactable = false;
+            SetUpgradesVisible(false);
 
             var wait = new WaitForSecondsRealtime(interval);
             for (int i = 0; i < lines.Count; i++)

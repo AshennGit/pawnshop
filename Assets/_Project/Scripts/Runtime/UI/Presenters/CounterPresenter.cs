@@ -22,7 +22,6 @@ namespace Pawnshop.Runtime.UI
                 Refresh();
                 if (e.Success && e.Item == Session.CurrentCustomer?.OfferedItem) _view.PlayItemReveal();
             });
-            Listen<TimeChangedEvent>(_ => Refresh());
             Listen<InventoryChangedEvent>(_ => Refresh());
 
             OnClick(_view.AppraiseButton, Appraise);
@@ -102,15 +101,19 @@ namespace Pawnshop.Runtime.UI
 
             var classColor = UIColors.ForClass(customer.Class);
             string greeting = customer.Archetype.Greeting;
+            string classTag = DisplayText.ClassTag(customer);
             _view.SetCustomer(
-                $"{customer.DisplayName} <size=60%><color={UIColors.Tag(classColor)}>· {DisplayText.Class(customer.Class)}</color></size>",
+                classTag.Length == 0 ? customer.DisplayName
+                    : $"{customer.DisplayName} <size=60%><color={UIColors.Tag(classColor)}>· {classTag}</color></size>",
                 !string.IsNullOrEmpty(greeting) ? $"“{greeting}”"
                 : isBuyer ? $"想买点{DisplayText.Category(customer.WantedCategory)}类的东西"
                           : $"想卖掉一件{customer.OfferedItem.Definition.DisplayName}",
                 customer.Archetype.Description,
                 classColor.WithAlpha(0.55f));
 
-            if (haggle != null) _view.SetMood(DisplayText.Mood(haggle.Mood), MoodColor(haggle.Mood));
+            // 耐心记在客人身上：还没开始谈价，当面鉴定也会让他不耐烦
+            float mood = haggle != null ? haggle.Mood : Mathf.Clamp01(customer.PatienceLeft / Mathf.Max(0.01f, customer.Patience));
+            if (haggle != null || mood < 1f) _view.SetMood(DisplayText.Mood(mood), MoodColor(mood));
             else _view.SetMood("等你开口……", UIColors.Dim);
 
             _view.ShowSeller(!isBuyer);
@@ -136,9 +139,13 @@ namespace Pawnshop.Runtime.UI
             if (!item.IsAppraised)
             {
                 appraisal = item.IsTreasure ? "真伪标签未揭晓" : "未鉴定：真伪和品质未知";
-                float chance = GameSession.GetAppraiseChance(item);
+                float chance = Session.GetAppraiseChance(item);
                 if (chance < 1f) appraisal += $"　·　鉴定把握约 {chance:0%}";
-                if (item.FailedAppraisals > 0) appraisal += $"（已失手 {item.FailedAppraisals} 次）";
+                int chancesLeft = Session.Rules.AppraiseFailuresBeforeLeaving - customer.FailedAppraisals;
+                if (chance < 1f && chancesLeft == 1)
+                    appraisal += $"　·　{Colored("再失手一次对方就走", UIColors.Danger)}";
+                else if (item.FailedAppraisals > 0)
+                    appraisal += $"（已失手 {item.FailedAppraisals} 次）";
                 appraisalColor = UIColors.Dim;
             }
             else if (item.IsFake)
@@ -162,9 +169,8 @@ namespace Pawnshop.Runtime.UI
             _view.SetItem(Ctx.ItemIcon(def), UIContext.ItemColor(def), def.DisplayName, info, appraisal, appraisalColor);
             _view.SetItemShine(item.IsTreasure);
 
-            int cost = Session.Rules.AppraiseMinutes;
-            _view.SetAppraiseButton(item.FailedAppraisals > 0 ? $"再鉴定（{cost} 分钟）" : $"鉴定（{cost} 分钟）",
-                !item.IsAppraised, Session.MinutesLeft >= cost);
+            // 鉴定要让客人干等，会消耗他的耐心
+            _view.SetAppraiseButton(item.FailedAppraisals > 0 ? "再鉴定" : "鉴定", !item.IsAppraised, Session.CanAppraise(item));
 
             bool full = Session.Inventory.IsFull;
             _view.SetBeginHaggleButton(full ? "仓库已满" : "开始谈价", haggle == null, !full);

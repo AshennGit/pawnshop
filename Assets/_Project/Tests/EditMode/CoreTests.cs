@@ -317,6 +317,7 @@ namespace Pawnshop.Tests
             {
                 var s = SessionWithBuyer(SocialClass.Scavenger, seed);
                 var item = new ItemInstance(999, s.Content.FindItem("medal"), 1f, true, isAppraised: false, costBasis: 0);
+                s.Inventory.Add(item); // 只能鉴定仓库里的或柜台前客人带来的东西
                 s.OpenShop();
 
                 bool ok = s.Appraise(item);
@@ -784,6 +785,263 @@ namespace Pawnshop.Tests
             restored.StartNextDay();
             restored.OpenShop();
             Assert.AreEqual(Shirahara, restored.CurrentCustomer.Archetype.Id);
+        }
+    }
+
+    public class ShopRulesTests
+    {
+        /// <summary>只有一种来买古物的顾客（耐心固定为 1），每天固定来 perDay 位，方便算账。</summary>
+        private static GameSession Session(int perDay = 5, float difficulty = 0.5f, int seed = 1, int money = 5000)
+        {
+            var rules = new GameRules
+            {
+                CustomersPerDayMin = perDay, CustomersPerDayMax = perDay, StartingMoney = money, IncidentChancePerDay = 0f,
+            };
+            var items = new List<ItemDefinition>
+            {
+                new ItemDefinition
+                {
+                    Id = "medal", DisplayName = "勋章", Category = ItemCategory.Relic, BasePrice = 1000, Rarity = 4,
+                    IsTreasure = true, FakeValueFactor = 0.2f, AppraiseDifficulty = difficulty,
+                },
+                new ItemDefinition { Id = "coin", DisplayName = "硬币", Category = ItemCategory.Relic, BasePrice = 100, Rarity = 1 },
+            };
+            var buyer = new CustomerArchetype
+            {
+                Id = "buyer", DisplayName = "买家", Class = SocialClass.Merchant, BuyChance = 1f,
+                PreferredCategories = { ItemCategory.Relic },
+                BudgetMin = 100000, BudgetMax = 100000, PatienceMin = 1f, PatienceMax = 1f, Expertise = 0.5f,
+            };
+            return new GameSession(new GameContent(rules, items, new[] { buyer }), seed);
+        }
+
+        private static ItemInstance Stock(GameSession s, string id)
+        {
+            var item = new ItemInstance(900 + s.Inventory.Count, s.Content.FindItem(id), 1f, isFake: false, isAppraised: false, costBasis: 0);
+            s.Inventory.Add(item);
+            return item;
+        }
+
+        private static void CloseForTheDay(GameSession s)
+        {
+            if (s.Phase == DayPhase.Morning) s.OpenShop();
+            while (s.Phase == DayPhase.Business) s.DismissCustomer();
+            Assert.AreEqual(DayPhase.Evening, s.Phase);
+        }
+
+        [Test]
+        public void Day_EndsAfterFourToSixCustomers()
+        {
+            var seen = new HashSet<int>();
+            for (int seed = 0; seed < 60; seed++)
+            {
+                var content = SampleContent.Create();
+                content.Rules.IncidentChancePerDay = 0f;
+                var s = new GameSession(content, seed);
+                s.OpenShop();
+                int total = s.CustomersToday;
+                Assert.That(total, Is.InRange(4, 6), "第 1 天没有剧情来客");
+                seen.Add(total);
+
+                int served = 0;
+                while (s.Phase == DayPhase.Business) { s.DismissCustomer(); served++; }
+                Assert.AreEqual(total, served, "接待完所有客人才打烊，没有营业时间的限制");
+                Assert.AreEqual(total, s.Today.CustomersServed);
+            }
+            CollectionAssert.AreEquivalent(new[] { 4, 5, 6 }, seen);
+        }
+
+        [Test]
+        public void Appraisal_CostsTheCustomersPatience()
+        {
+            var s = Session();
+            var coin = Stock(s, "coin");
+            s.OpenShop();
+            var customer = s.CurrentCustomer;
+
+            Assert.IsTrue(s.Appraise(coin), "普通商品必定鉴定成功");
+            Assert.AreEqual(1f - s.Rules.AppraisePatienceCost, customer.PatienceLeft, 1e-4f);
+            Assert.AreSame(customer, s.CurrentCustomer);
+
+            var haggle = s.BeginHaggle(coin);
+            Assert.Less(haggle.Mood, 1f, "谈价时的情绪接着鉴定扣过的耐心算");
+        }
+
+        [Test]
+        public void AppraisingStrangersItems_IsNotAllowed()
+        {
+            var s = Session();
+            s.OpenShop();
+            var stranger = new ItemInstance(999, s.Content.FindItem("coin"), 1f, isFake: false, isAppraised: false, costBasis: 0);
+            Assert.IsFalse(s.CanAppraise(stranger));
+            Assert.IsFalse(s.Appraise(stranger));
+        }
+
+        [Test]
+        public void PatienceRunsOut_FromAppraising_CustomerLeavesWithoutHurtingReputation()
+        {
+            var s = Session();
+            s.Rules.AppraisePatienceCost = 0.6f;
+            var a = Stock(s, "coin");
+            var b = Stock(s, "coin");
+            s.OpenShop();
+            var first = s.CurrentCustomer;
+            var reasons = new List<WalkOutReason>();
+            s.Events.Subscribe<CustomerWalkedOutEvent>(e => reasons.Add(e.Reason));
+
+            s.Appraise(a);
+            Assert.AreSame(first, s.CurrentCustomer);
+            s.Appraise(b);
+
+            Assert.AreNotSame(first, s.CurrentCustomer, "耐心耗光，换下一位");
+            CollectionAssert.AreEqual(new[] { WalkOutReason.LostPatience }, reasons);
+            Assert.AreEqual(0, s.ReputationPenaltyTomorrow);
+        }
+
+        /// <summary>找一个种子，让当着第一位客人的面连续两次鉴定失手。</summary>
+        private static GameSession SessionWithTwoFailures(out Customer first, out List<CustomerWalkedOutEvent> walkouts)
+        {
+            for (int seed = 0; seed < 500; seed++)
+            {
+                var s = Session(difficulty: 0.9f, seed: seed); // 成功率只有 10%
+                var medal = Stock(s, "medal");
+                s.OpenShop();
+                var customer = s.CurrentCustomer;
+                var events = new List<CustomerWalkedOutEvent>();
+                s.Events.Subscribe<CustomerWalkedOutEvent>(e => events.Add(e));
+
+                if (s.Appraise(medal)) continue;
+                Assert.AreSame(customer, s.CurrentCustomer, "失手一次客人还在");
+                if (s.Appraise(medal)) continue;
+
+                first = customer;
+                walkouts = events;
+                return s;
+            }
+            Assert.Fail("500 个种子都没有连续两次失手");
+            first = null;
+            walkouts = null;
+            return null;
+        }
+
+        [Test]
+        public void TwoFailedAppraisals_CustomerLeaves_AndReputationDrops()
+        {
+            var s = SessionWithTwoFailures(out var first, out var walkouts);
+
+            Assert.AreNotSame(first, s.CurrentCustomer);
+            Assert.AreEqual(1, walkouts.Count);
+            Assert.AreEqual(WalkOutReason.AppraisalFailures, walkouts[0].Reason);
+            Assert.AreEqual(1, walkouts[0].CustomersLostTomorrow);
+            Assert.AreEqual(1, s.ReputationPenaltyTomorrow);
+            Assert.AreEqual(1, s.Today.ReputationLost);
+        }
+
+        [Test]
+        public void ReputationDrop_MeansOneFewerCustomerTomorrow_ThenRecovers()
+        {
+            var s = SessionWithTwoFailures(out _, out _);
+            CloseForTheDay(s);
+            s.StartNextDay();
+            s.OpenShop();
+            Assert.AreEqual(4, s.CustomersToday, "每天固定 5 位，声誉下降后少 1 位");
+            Assert.AreEqual(0, s.ReputationPenaltyTomorrow);
+
+            CloseForTheDay(s);
+            s.StartNextDay();
+            s.OpenShop();
+            Assert.AreEqual(5, s.CustomersToday, "只影响第二天");
+        }
+
+        [Test]
+        public void Tools_AreBoughtInOrder_AndRaiseAppraiseChance()
+        {
+            var s = Session(difficulty: 0.4f);
+            var medal = Stock(s, "medal");
+            Assert.IsFalse(s.CanBuyTool, "白天不能升级店铺");
+            CloseForTheDay(s);
+
+            float[] expected = { 0.6f, 0.7f, 0.8f, 0.9f }; // 难度 0.4 依次降低 25% / 50% / 75%
+            Assert.AreEqual(expected[0], s.GetAppraiseChance(medal), 1e-4f);
+            for (int level = 1; level <= GameRules.MaxToolLevel; level++)
+            {
+                int money = s.Money, price = s.NextToolPrice;
+                Assert.AreEqual(s.Rules.ToolPrice(level), price);
+                Assert.IsTrue(s.BuyTool());
+                Assert.AreEqual(level, s.ToolLevel);
+                Assert.AreEqual(money - price, s.Money);
+                Assert.AreEqual(expected[level], s.GetAppraiseChance(medal), 1e-4f);
+            }
+            Assert.IsFalse(s.CanBuyTool, "已经是高级工具");
+            Assert.IsFalse(s.BuyTool());
+            Assert.AreEqual(s.Money, s.Today.EndMoney, "升级花的钱记在当天账上");
+            Assert.AreEqual(s.Rules.ToolPrice(1) + s.Rules.ToolPrice(2) + s.Rules.ToolPrice(3), s.Today.UpgradeSpent);
+        }
+
+        [Test]
+        public void Tools_NeedEnoughMoney()
+        {
+            var s = Session();
+            CloseForTheDay(s);
+            s.Rules.BasicToolPrice = s.Money + 1; // 差一块钱买不起
+            Assert.IsFalse(s.CanBuyTool);
+            Assert.IsFalse(s.BuyTool());
+            Assert.AreEqual(0, s.ToolLevel);
+        }
+
+        [Test]
+        public void Promotion_BringsOneOrTwoMoreCustomersTomorrow_OncePerNight()
+        {
+            var extras = new HashSet<int>();
+            for (int seed = 0; seed < 40; seed++)
+            {
+                var s = Session(seed: seed);
+                CloseForTheDay(s);
+                Assert.IsTrue(s.BuyPromotion());
+                int extra = s.PromotionCustomersTomorrow;
+                Assert.That(extra, Is.InRange(1, 2));
+                extras.Add(extra);
+                Assert.IsFalse(s.CanBuyPromotion, "每晚只能推广一次");
+
+                s.StartNextDay();
+                s.OpenShop();
+                Assert.AreEqual(5 + extra, s.CustomersToday);
+                CloseForTheDay(s);
+                Assert.IsTrue(s.CanBuyPromotion, "第二天晚上又能买了");
+            }
+            CollectionAssert.AreEquivalent(new[] { 1, 2 }, extras);
+        }
+
+        [Test]
+        public void Upgrades_SurviveSaveAndLoad()
+        {
+            var s = Session();
+            CloseForTheDay(s);
+            s.BuyTool();
+            s.BuyPromotion();
+
+            var restored = GameSession.Restore(s.Content, s.CreateSnapshot());
+            Assert.AreEqual(1, restored.ToolLevel);
+            Assert.AreEqual(s.PromotionCustomersTomorrow, restored.PromotionCustomersTomorrow);
+            Assert.AreEqual(s.Money, restored.Money);
+            Assert.AreEqual(s.Today.UpgradeSpent, restored.Today.UpgradeSpent);
+            Assert.IsFalse(restored.CanBuyPromotion, "读档后也不能重复推广");
+
+            restored.StartNextDay();
+            restored.OpenShop();
+            Assert.AreEqual(5 + s.PromotionCustomersTomorrow, restored.CustomersToday);
+        }
+
+        [Test]
+        public void Version3Save_LoadsWithoutUpgrades()
+        {
+            var s = Session();
+            CloseForTheDay(s);
+            var snapshot = s.CreateSnapshot();
+            snapshot.Version = 3; // 旧存档没有升级相关字段，JsonUtility 读出来就是 0
+            var restored = GameSession.Restore(s.Content, snapshot);
+            Assert.AreEqual(0, restored.ToolLevel);
+            Assert.AreEqual(0, restored.PromotionCustomersTomorrow);
         }
     }
 }
